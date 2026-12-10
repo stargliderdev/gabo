@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Library · Statistics</title>
+  <link rel="icon" type="image/png" href="img/favicon.png">
+  <link rel="stylesheet" href="css/app.css">
+  <script src="etc/config.js"></script>
+  <script src="etc/lang/pt-PT.js"></script>
+  <script src="etc/lang/en-GB.js"></script>
+  <script src="js/i18n.js"></script>
+  <script src="js/theme.js"></script>
+</head>
+<body>
+  <header id="topbar"></header>
+
+  <main class="page">
+    <div class="kpis" id="kpis"></div>
+    <div class="cards" id="cards"></div>
+    <section class="card wide-card">
+      <h3>On loan</h3>
+      <div class="table-wrap static"><table class="grid" id="loaned"><thead></thead><tbody></tbody></table></div>
+    </section>
+    <section class="card wide-card">
+      <h3>Recently modified</h3>
+      <div class="table-wrap static"><table class="grid" id="recent"><thead></thead><tbody></tbody></table></div>
+    </section>
+  </main>
+
+  <script src="etc/fields.js"></script>
+  <script src="js/db.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/stats.js"></script>
+</body>
+</html>

@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Library · Collection</title>
+  <link rel="icon" type="image/png" href="img/favicon.png">
+  <link rel="stylesheet" href="css/app.css">
+  <script src="etc/config.js"></script>
+  <script src="etc/lang/pt-PT.js"></script>
+  <script src="etc/lang/en-GB.js"></script>
+  <script src="js/i18n.js"></script>
+  <script src="js/theme.js"></script>
+</head>
+<body>
+  <header id="topbar"></header>
+
+  <main class="page-col">
+    <section class="list">
+      <div class="mainbar" id="filters">
+        <button id="btnNew" class="btn primary" title="New book (Ctrl+N)">+ New</button>
+        <button id="btnIsbn" class="btn" title="Add a book by ISBN or wook.pt link, with the details from wook.pt">+ ISBN / Wook</button>
+        <div class="search">
+          <span class="search-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M20 20l-4.8-4.8"/></svg></span>
+          <input id="q" type="search" placeholder="Search… (the ISBN always)  ( / )" autocomplete="off">
+        </div>
+        <div id="filterFields" class="filter-fields"></div>
+        <button id="clearFilters" class="btn ghost small">Clear</button>
+        <span id="chips" class="active-chips"></span>
+        <span class="spacer"></span>
+        <button id="btnPrint" class="btn small icon-btn" title="Print the list (with the current filter)" aria-label="Print"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/><path d="M17.5 12h.01"/></svg></button>
+        <button id="btnCols" class="btn small icon-btn" title="Show or hide columns" aria-label="Columns"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/></svg></button>
+      </div>
+      <div class="selbar" id="selBar" hidden>
+        <span><b id="selCount"></b> selected</span>
+        <button id="selAll" class="btn ghost small"></button>
+        <button id="selNone" class="btn ghost small">Clear selection</button>
+        <span class="spacer"></span>
+        <button id="batchExport" class="btn small" title="Save the selected books (and their covers) in a package that another Library can import">Export selected</button>
+        <button id="batchEdit" class="btn primary small">Edit selected…</button>
+        <button id="batchDelete" class="btn danger small">Delete selected</button>
+      </div>
+      <div class="table-wrap">
+        <table id="grid" class="grid">
+          <thead></thead>
+          <tbody></tbody>
+        </table>
+        <p id="empty" class="empty" hidden>No books match the search.</p>
+      </div>
+      <div class="pager" id="pager"></div>
+    </section>
+  </main>
+
+  <dialog id="editor" class="editor"></dialog>
+  <dialog id="saveDlg" class="small-dlg save-dlg">
+    <h3>Unsaved changes</h3>
+    <p class="small">This book has changes that were not saved.</p>
+    <div class="dlg-foot">
+      <button type="button" class="btn small" id="saveCancel">Cancel</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn small" id="saveDiscard">Don't save</button>
+      <button type="button" class="btn primary small" id="saveGo" autofocus>Save changes and continue</button>
+    </div>
+  </dialog>
+  <dialog id="batchDlg" class="small-dlg batch-dlg">
+    <form method="dialog" id="batchForm" novalidate>
+      <h3>Edit <span id="batchN"></span></h3>
+      <p class="muted small">Only the fields you add here are changed. An empty value clears that field.</p>
+      <div id="batchRows" class="batch-rows"></div>
+      <button type="button" class="btn small" id="batchAddRow">+ Field</button>
+      <div class="batch-tags">
+        <label>Add tag<input id="bTagAdd" list="dl_alltags" autocomplete="off"></label>
+        <label>Remove tag<input id="bTagRm" list="dl_alltags" autocomplete="off"></label>
+      </div>
+      <div class="dlg-foot">
+        <span class="spacer"></span>
+        <button type="button" class="btn small" id="batchCancel">Cancel</button>
+        <button type="submit" class="btn primary small">Apply</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="isbnDlg" class="small-dlg">
+    <form method="dialog" id="isbnForm" novalidate>
+      <h3>Add by ISBN or wook.pt link</h3>
+      <input id="isbnInput" inputmode="numeric" autocomplete="off" placeholder="ISBN, or paste a wook.pt book link">
+      <p class="muted small isbn-msg" id="isbnMsg"></p>
+      <div class="dlg-foot">
+        <span class="spacer"></span>
+        <button type="button" class="btn small" id="isbnCancel">Cancel</button>
+        <button type="submit" class="btn primary small">Look up on wook.pt</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="colsDlg" class="small-dlg">
+    <form method="dialog">
+      <h3>Columns</h3>
+      <div id="colsList" class="cols-list"></div>
+      <div class="dlg-foot">
+        <button type="button" class="btn small ghost" id="colsReset">Reset to default</button>
+        <span class="spacer"></span>
+        <button class="btn primary small" value="ok">Done</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="printDlg" class="print-dlg">
+    <form method="dialog" id="printForm" autocomplete="off">
+      <div class="print-side">
+        <h3>Print</h3>
+        <div class="field"><label for="prTitle">Title</label><input id="prTitle"></div>
+        <div class="pr-filter muted small" id="prFilter"></div>
+        <div class="pr-group" id="prWhichBox">
+          <label class="check"><input type="radio" name="prWhich" value="list" checked> <span id="prWhichList"></span></label>
+          <label class="check"><input type="radio" name="prWhich" value="sel"> <span id="prWhichSel"></span></label>
+        </div>
+        <div class="pr-group">
+          <span class="pr-lbl">Orientation</span>
+          <label class="check"><input type="radio" name="prOrient" value="portrait" checked> Vertical</label>
+          <label class="check"><input type="radio" name="prOrient" value="landscape"> Horizontal</label>
+        </div>
+        <div class="pr-group">
+          <span class="pr-lbl">Text size</span>
+          <select id="prSize"><option value="8">Small</option><option value="9.5" selected>Normal</option><option value="11">Large</option></select>
+        </div>
+        <span class="pr-lbl">Columns to print <span class="muted small">(↑ ↓ change the order)</span></span>
+        <ul class="pr-cols" id="prCols"></ul>
+        <div class="dlg-foot">
+          <button type="button" class="btn small ghost" id="prReset" title="The columns shown in the list">As in the list</button>
+          <span class="spacer"></span>
+          <button type="button" class="btn small" id="prClose">Close</button>
+          <button type="button" class="btn small" id="prPdf" title="Save the list as a PDF file (downloaded straight away)">Save PDF</button>
+          <button type="button" class="btn primary small" id="prGo">Print…</button>
+        </div>
+      </div>
+      <div class="print-preview">
+        <div class="pr-note muted small" id="prNote"></div>
+        <div class="pr-frame-wrap" id="prWrap"><iframe id="prFrame" title="Preview"></iframe></div>
+      </div>
+    </form>
+  </dialog>
+  <datalist id="dl_alltags"></datalist>
+
+  <script src="etc/fields.js"></script>
+  <script src="js/db.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/pdf.js"></script>
+  <script src="js/books.js"></script>
+</body>
+</html>

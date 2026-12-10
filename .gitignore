@@ -1,0 +1,27 @@
+# Gabo - what stays out of the GitHub repository
+
+# your data: databases, covers and backups
+db/
+tmp/
+*.sqlite3
+*.sqlite
+*.db
+
+# personal settings (FTP password, database list, last filters)
+etc/server.ini
+etc/databases.json
+etc/state.json
+*.bak
+
+# downloaded at the first start (sql.js and the fonts)
+js/vendor/*
+!js/vendor/README.txt
+css/fonts/
+
+# Python, editors and macOS
+__pycache__/
+*.pyc
+.venv/
+.idea/
+.vscode/
+.DS_Store

@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Library · Settings</title>
+  <link rel="icon" type="image/png" href="img/favicon.png">
+  <link rel="stylesheet" href="css/app.css">
+  <script src="etc/config.js"></script>
+  <script src="etc/lang/pt-PT.js"></script>
+  <script src="etc/lang/en-GB.js"></script>
+  <script src="js/i18n.js"></script>
+  <script src="js/theme.js"></script>
+</head>
+<body>
+  <header id="topbar"></header>
+
+  <main class="page narrow">
+    <section class="card" id="backupCard">
+      <h3>Backup</h3>
+      <div class="radio-row">
+        <label class="check"><input type="radio" name="bkWhat" value="1" checked> Database file and covers <span class="muted" id="bkCovers"></span></label>
+        <label class="check"><input type="radio" name="bkWhat" value="0"> Database file only</label>
+      </div>
+      <div class="buttons">
+        <button id="bkNow" class="btn primary">Make a backup</button>
+        <button id="bkLocal" class="btn">Save to backup folder</button>
+        <button id="bkDownload" class="btn">Download</button>
+        <button id="bkFtp" class="btn">Send to FTP server</button>
+      </div>
+      <p class="muted small" id="bkHelp"></p>
+      <p class="small" id="bkResult"></p>
+
+      <form id="bkSetForm" class="db-form" autocomplete="off" hidden>
+        <h4 id="bkAlias" data-no-t></h4>
+        <div class="radio-row">
+          <label class="check"><input type="radio" name="bkTarget" value="local" checked> Local folder</label>
+          <label class="check"><input type="radio" name="bkTarget" value="ftp"> FTP server</label>
+          <label class="check"><input type="radio" name="bkTarget" value="both"> Both</label>
+        </div>
+        <div class="db-row" id="bkFolderRow">
+          <div class="field db-file"><label for="bkFolder">Local backup folder</label>
+            <input id="bkFolder" placeholder="Choose a folder, or type its full path"></div>
+          <button type="button" class="btn small" id="bkPickFolder">Choose folder…</button>
+          <button type="button" class="btn small" id="bkDefaultFolder" title="The backups folder inside the database folder">Default</button>
+        </div>
+        <div id="bkFtpBox" class="ftp-box">
+          <label class="check"><input type="checkbox" id="bkOwnFtp"> Its own FTP server <span class="muted small" id="bkSharedNote"></span></label>
+          <div class="ftp-grid" id="bkFtpFields">
+            <div class="field ftp-host"><label for="bkHost">Server</label><input id="bkHost" placeholder="ftp.example.com or 192.168.1.10"></div>
+            <div class="field ftp-port"><label for="bkPort">Port</label><input id="bkPort" type="number" min="1" max="65535" placeholder="21"></div>
+            <div class="field"><label for="bkUser">User</label><input id="bkUser" autocomplete="off"></div>
+            <div class="field"><label for="bkPass">Password</label><input id="bkPass" type="password" autocomplete="new-password"></div>
+            <div class="field ftp-dir"><label for="bkDir">Folder on the server</label><input id="bkDir" placeholder="/backups/books"></div>
+            <div class="ftp-checks">
+              <label class="check"><input type="checkbox" id="bkTls"> FTP over TLS (FTPS)</label>
+              <label class="check"><input type="checkbox" id="bkPassive" checked> Passive mode</label>
+            </div>
+          </div>
+          <div class="buttons"><button type="button" class="btn small" id="bkTest">Test connection</button> <span class="small" id="bkTestNote"></span></div>
+        </div>
+        <div class="bk-when">
+          <label class="check"><input type="checkbox" id="bkAutoOn" checked> Automatic copy before saving changes</label>
+          <div class="sched-row">
+            <span class="pr-lbl">Scheduled backup</span>
+            <select id="bkFreq"><option value="">Off</option><option value="daily">Every day</option><option value="weekly">Every week</option></select>
+            <select id="bkDay" data-no-t></select>
+            <label class="sched-at">at <input type="time" id="bkTime" value="21:00"></label>
+            <select id="bkWhat"><option value="1">Database file and covers</option><option value="0">Database file only</option></select>
+            <label class="check"><input type="checkbox" id="bkOnlyChanged" checked> Only if there are changes</label>
+          </div>
+          <p class="muted small" id="bkSchedNote"></p>
+        </div>
+        <div class="buttons"><button type="submit" class="btn primary small">Save backup settings</button> <span class="small" id="bkSetNote"></span></div>
+        <p class="muted small" id="bkAuto"></p>
+      </form>
+    </section>
+
+    <section class="card">
+      <h3>Database</h3>
+      <dl class="info" id="info"></dl>
+    </section>
+
+    <section class="card" id="databases">
+      <h3>Databases</h3>
+      <div class="table-wrap static"><table class="grid" id="dbTable">
+        <thead><tr><th>Alias</th><th>File</th><th class="num">Books</th><th>Backups</th><th class="actions"></th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+      <form id="dbForm" class="db-form" autocomplete="off">
+        <h4>Add a database</h4>
+        <div class="db-row">
+          <div class="field db-file"><label for="dbPath">Database file</label>
+            <input id="dbPath" placeholder="Choose a file, or type its full path"></div>
+          <button type="button" class="btn small" id="dbPickOpen" title="Choose an existing database file">Choose file…</button>
+          <button type="button" class="btn small" id="dbPickNew" title="Choose a folder and a name for a new database file">New file…</button>
+        </div>
+        <div class="db-row">
+          <div class="field db-alias"><label for="dbAlias">Alias (name shown in the app)</label><input id="dbAlias" placeholder="e.g. Comics"></div>
+          <button type="submit" class="btn primary small" id="dbAddBtn">Add database</button>
+        </div>
+        <p class="small" id="dbNote"></p>
+      </form>
+      <p class="muted small" id="dbHelp">If the file is new or empty, the Library tables are created in it (with the short lists of the open database: types, statuses, languages…). Each database keeps its covers and backups in its own folder (covers/ and backups/), so each database needs its own folder. The list is kept in etc/databases.json.</p>
+    </section>
+
+    <section class="card">
+      <h3>Preferences</h3>
+      <form id="prefs" class="form-grid">
+        <div class="field"><label for="p_rows">Books per page</label><input id="p_rows" type="number" min="10" max="1000" step="10"></div>
+        <div class="field wide"><button class="btn primary" type="submit">Save preferences</button></div>
+      </form>
+    </section>
+
+    <section class="card">
+      <h3>Export and import</h3>
+      <div class="buttons">
+        <label class="exp-fmt">Export as
+          <select id="expFormat">
+            <option value="sqlite">SQLite database (.sqlite3)</option>
+            <option value="csv">CSV, books (.csv)</option>
+            <option value="json">JSON, books (.json)</option>
+            <option value="tab">Tab-separated text, books (.tab)</option>
+            <option value="sql">SQL, whole database (.sql)</option>
+          </select></label>
+        <button id="btnExport" class="btn primary">Export</button>
+        <label class="btn">Import database…<input id="fileImport" type="file" accept=".sqlite3,.sqlite,.db" hidden></label>
+        <label class="btn" title="Add the books from a package made with Collection → select books → Export selected">Import package…<input id="pkgImport" type="file" accept=".zip,.json" hidden></label>
+      </div>
+      <p class="muted small" id="exportHelp"></p>
+      <p class="small ok-text" id="pkgResult"></p>
+      <div id="browserOnly" hidden>
+        <hr>
+        <p class="small">The database is stored in this browser. To go back to the original file in the db/ folder, delete the browser copy (export first if you have changes).</p>
+        <button id="btnForget" class="btn danger small">Delete browser copy</button>
+      </div>
+    </section>
+
+    <section class="card" id="translation">
+      <h3>Translation</h3>
+      <p class="muted small">Correct any text shown by the program. Words in braces, like {n} or {file}, are filled in by the program: keep them.</p>
+      <div class="tr-bar">
+        <label class="tr-lang">Language to edit <select id="trLang"></select></label>
+        <input type="search" id="trSearch" placeholder="Search…" autocomplete="off">
+        <label class="check"><input type="checkbox" id="trTodo"> Only empty or unchanged</label>
+        <span class="spacer"></span>
+        <span class="muted small" id="trCount"></span>
+      </div>
+      <div class="table-wrap static tr-wrap"><table class="grid tr-table" id="trTable">
+        <thead><tr><th>Text in the program</th><th id="trHead">Translation</th></tr></thead>
+        <tbody data-no-t></tbody>
+      </table></div>
+      <div class="buttons tr-buttons">
+        <button class="btn primary" id="trSave">Save translation</button>
+        <button class="btn" id="trDownload">Download file</button>
+        <button class="btn ghost" id="trReset">Discard changes</button>
+      </div>
+      <p class="small" id="trMsg"></p>
+    </section>
+
+    <section class="card">
+      <h3>Parameters</h3>
+      <div class="table-wrap static"><table class="grid" id="params">
+        <thead><tr><th>Key</th><th>Value</th><th>Description</th></tr></thead><tbody></tbody>
+      </table></div>
+    </section>
+  </main>
+
+  <dialog id="impDlg" class="small-dlg">
+    <form method="dialog" id="impForm">
+      <h3>Import package</h3>
+      <p id="impInfo" class="small"></p>
+      <div id="impDups" class="radio-col">
+        <p class="small" id="impDupText"></p>
+        <label class="check"><input type="radio" name="impMode" value="skip" checked> Skip them (keep my records)</label>
+        <label class="check"><input type="radio" name="impMode" value="update"> Update my records with the package data</label>
+        <label class="check"><input type="radio" name="impMode" value="add"> Add them anyway (duplicates)</label>
+      </div>
+      <div class="dlg-foot">
+        <span class="spacer"></span>
+        <button type="button" class="btn small" id="impCancel">Cancel</button>
+        <button type="submit" class="btn primary small" id="impGo">Import</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="etc/fields.js"></script>
+  <script src="js/db.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/settings.js"></script>
+</body>
+</html>

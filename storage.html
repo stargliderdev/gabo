@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Library · Storage map</title>
+  <link rel="icon" type="image/png" href="img/favicon.png">
+  <link rel="stylesheet" href="css/app.css">
+  <script src="etc/config.js"></script>
+  <script src="etc/lang/pt-PT.js"></script>
+  <script src="etc/lang/en-GB.js"></script>
+  <script src="js/i18n.js"></script>
+  <script src="js/theme.js"></script>
+</head>
+<body>
+  <header id="topbar"></header>
+
+  <main class="page">
+    <div class="toolbar map-toolbar">
+      <h2>Storage map</h2>
+      <span class="muted small" id="mapInfo"></span>
+      <span class="spacer"></span>
+      <label class="check">Bar length <select id="mapMeasure"><option value="n">Books</option><option value="mm">Thickness (mm)</option></select></label>
+      <label class="check"><input type="checkbox" id="mapGroup" checked> Group by bookcase number</label>
+      <input type="search" id="mapFilter" placeholder="Filter locations…" autocomplete="off">
+    </div>
+    <div id="map" class="storage-map" data-no-t></div>
+  </main>
+
+  <script src="etc/fields.js"></script>
+  <script src="js/db.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/storage.js"></script>
+</body>
+</html>

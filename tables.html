@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Library · Lists</title>
+  <link rel="icon" type="image/png" href="img/favicon.png">
+  <link rel="stylesheet" href="css/app.css">
+  <script src="etc/config.js"></script>
+  <script src="etc/lang/pt-PT.js"></script>
+  <script src="etc/lang/en-GB.js"></script>
+  <script src="js/i18n.js"></script>
+  <script src="js/theme.js"></script>
+</head>
+<body>
+  <header id="topbar"></header>
+
+  <main class="layout">
+    <aside class="filters sidelist">
+      <h3>Lists</h3>
+      <nav id="lists" class="side-nav"></nav>
+    </aside>
+
+    <section class="list">
+      <div class="toolbar">
+        <h2 id="listTitle"></h2>
+        <input id="lq" type="search" placeholder="Filter…" autocomplete="off">
+        <span id="lcount" class="muted"></span>
+        <span class="spacer"></span>
+        <button id="btnUnused" class="btn small" title="Delete every value no book uses">Delete unused</button>
+        <button id="btnAdd" class="btn primary small">+ Add</button>
+      </div>
+      <p class="muted small help">Renaming a value updates every book that uses it.
+        Renaming to a value that already exists merges the two.</p>
+      <div class="table-wrap">
+        <table class="grid" id="ltable">
+          <thead><tr><th data-s="v">Value</th><th data-s="n" class="num">Books</th><th class="actions"></th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="etc/fields.js"></script>
+  <script src="js/db.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/tables.js"></script>
+</body>
+</html>
