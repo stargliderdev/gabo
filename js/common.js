@@ -347,7 +347,7 @@ window.App = (() => {
     try { list = await databases(); } catch { return; }
     sel.innerHTML = list.databases.map(d =>
       `<option value="${esc(d.alias)}" ${d.active ? "selected" : ""} ${d.exists ? "" : "disabled"}>${esc(d.alias)}` +
-      `${d.books != null ? ` (${d.books})` : d.exists ? "" : ` (${T("missing")})`}</option>`).join("") +
+      `${d.exists ? "" : ` (${T("missing")})`}</option>`).join("") +
       `<option value="__manage">${T("Manage databases…")}</option>`;
     sel.title = T("Database");
     sel.hidden = false;

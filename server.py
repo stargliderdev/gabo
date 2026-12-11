@@ -909,6 +909,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.send_json(200, {"ok": True})
             print("\nStopped from the app.")
             threading.Thread(target=self.server.shutdown, daemon=True).start()
+            if on_shutdown:
+                threading.Timer(0.3, on_shutdown).start()
             return
         if path == "/api/lang":
             length = int(self.headers.get("Content-Length") or 0)
@@ -1580,7 +1582,13 @@ def fetch_fonts(strict=False):
             return
 
 
-def main():
+# set by the Windows desktop app (desktop/gabo_desktop.py): called when ⏻ stops the server
+on_shutdown = None
+
+
+def start_server(open_browser=None):
+    """Open the databases and the HTTP port; returns (httpd, url). main() then serves forever;
+    the desktop app serves it in a thread and shows the url in its own window."""
     try:
         activate(cfg.get("data", "active") or None, save=False)
         if not os.path.exists(ACTIVE["file"]):
@@ -1614,13 +1622,18 @@ def main():
         print(f"  open to the network: http://<this computer's name or IP>:{port}/index.html")
         if not PASSWORD:
             print("  WARNING: no password set ([server] password in etc/server.ini): anyone on the network can use it")
-    print("Close this window (or press Ctrl+C) to stop.\n")
     threading.Thread(target=scheduler, daemon=True).start()
     if SQLJS_DOWNLOAD:
         threading.Thread(target=fetch_sqljs, daemon=True).start()
         threading.Thread(target=fetch_fonts, daemon=True).start()
-    if OPEN_BROWSER:
+    if OPEN_BROWSER if open_browser is None else open_browser:
         threading.Timer(0.6, lambda: webbrowser.open(url)).start()
+    return httpd, url
+
+
+def main():
+    httpd, url = start_server()
+    print("Close this window (or press Ctrl+C) to stop.\n")
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
