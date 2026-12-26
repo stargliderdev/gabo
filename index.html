@@ -6,6 +6,7 @@
   <title>Library · Collection</title>
   <link rel="icon" type="image/png" href="img/favicon.png">
   <link rel="stylesheet" href="css/app.css">
+  <script src="js/version.js"></script>
   <script src="etc/config.js"></script>
   <script src="etc/lang/pt-PT.js"></script>
   <script src="etc/lang/en-GB.js"></script>
@@ -23,20 +24,27 @@
         <div class="search">
           <span class="search-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M20 20l-4.8-4.8"/></svg></span>
           <input id="q" type="search" placeholder="Search… (the ISBN always)  ( / )" autocomplete="off">
+          <button type="button" id="qClear" class="search-clear" title="Clear the search, all the filters and the ticks" aria-label="Clear the search, all the filters and the ticks"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
         </div>
         <div id="filterFields" class="filter-fields"></div>
-        <button id="clearFilters" class="btn ghost small">Clear</button>
+        <select id="f_kind" class="kind-filter" aria-label="Physical or digital" hidden>
+          <option value="">Physical and digital</option>
+          <option value="physical">Physical</option>
+          <option value="digital">Digital</option>
+        </select>
         <span id="chips" class="active-chips"></span>
         <span class="spacer"></span>
+        <button id="btnSaveFiles" class="btn small icon-text" title="Save the ePubs of the ticked books, or of the whole list, in a folder" hidden><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M8 11l4 4 4-4"/><path d="M4 14v6h16v-6"/></svg> <span>Save ePubs</span></button>
+        <button id="btnExportList" class="btn small icon-text" title="The ticked books, or the whole list: data, covers and digital files, in one .zip"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="M8 7l4-4 4 4"/><path d="M4 14v6h16v-6"/></svg> <span>Export Data</span></button>
         <button id="btnPrint" class="btn small icon-btn" title="Print the list (with the current filter)" aria-label="Print"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/><path d="M17.5 12h.01"/></svg></button>
         <button id="btnCols" class="btn small icon-btn" title="Show or hide columns" aria-label="Columns"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/></svg></button>
       </div>
       <div class="selbar" id="selBar" hidden>
-        <span><b id="selCount"></b> selected</span>
+        <span><b id="selCount"></b> selected</span> <span class="warn-text small" id="selOut" data-no-t></span>
         <button id="selAll" class="btn ghost small"></button>
         <button id="selNone" class="btn ghost small">Clear selection</button>
         <span class="spacer"></span>
-        <button id="batchExport" class="btn small" title="Save the selected books (and their covers) in a package that another Library can import">Export selected</button>
+        <button id="batchTitles" class="btn small" title="Find and replace in the titles, only in the database">Replace in titles…</button>
         <button id="batchEdit" class="btn primary small">Edit selected…</button>
         <button id="batchDelete" class="btn danger small">Delete selected</button>
       </div>
@@ -64,7 +72,8 @@
   </dialog>
   <dialog id="batchDlg" class="small-dlg batch-dlg">
     <form method="dialog" id="batchForm" novalidate>
-      <h3>Edit <span id="batchN"></span></h3>
+      <h3>Edit <span id="batchN" data-no-t></span></h3>
+      <div class="radio-row titles-scope" id="batchScope" data-no-t></div>
       <p class="muted small">Only the fields you add here are changed. An empty value clears that field.</p>
       <div id="batchRows" class="batch-rows"></div>
       <button type="button" class="btn small" id="batchAddRow">+ Field</button>
@@ -142,6 +151,12 @@
   <script src="etc/fields.js"></script>
   <script src="js/db.js"></script>
   <script src="js/common.js"></script>
+  <script src="js/file_selector.js"></script>
+  <script src="js/digital_files.js"></script>
+  <script src="js/title_replace.js"></script>
+  <script src="js/export_data.js"></script>
+  <script src="js/save_files.js"></script>
+  <script src="js/move_database.js"></script>
   <script src="js/pdf.js"></script>
   <script src="js/books.js"></script>
 </body>

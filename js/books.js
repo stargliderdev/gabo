@@ -18,7 +18,7 @@
   const available = [...new Set([...(F.gridAvailable || []), ...F.grid])];
   const listCols = [...new Set(["pu_id", "pu_sub_title", "pu_tags", ...available, ...F.search, ...F.filters,
     ...(F.searchIn || []).flatMap(x => x.cols), "pu_title_original", "pu_translator", "pu_draw", "pu_type", "pu_status",
-    "pu_isbn", "pu_isbn10", "pu_publisher", "pu_collection", "pu_serie", "pu_obs"])];
+    "pu_isbn", "pu_isbn10", "pu_publisher", "pu_collection", "pu_serie", "pu_obs", "pu_cover"])];
   const COLS_KEY = "library.columns";
   let gridCols = loadCols();
 
@@ -42,9 +42,9 @@
   const gridLabel = c => (F.gridLabels && F.gridLabels[c] ? T(F.gridLabels[c]) : label(c));
 
   function openColumns() {
-    $("#colsList").innerHTML = available.map(c => `
-      <label class="check"><input type="checkbox" value="${c}" ${gridCols.includes(c) ? "checked" : ""}
-        ${c === "pu_title" ? "disabled" : ""}> ${esc(label(c))}</label>`).join("");
+    // (the title is always there, so it is not a choice)
+    $("#colsList").innerHTML = available.filter(c => c !== "pu_title").map(c => `
+      <label class="check"><input type="checkbox" value="${c}" ${gridCols.includes(c) ? "checked" : ""}> ${esc(label(c))}</label>`).join("");
     $("#colsDlg").showModal();
   }
 
@@ -71,10 +71,10 @@
   // where the search text looks: one tick box each; a field whose box is not ticked is ignored
   const SCOPES = F.searchIn || [
     { key: "title", label: "Title", cols: ["pu_title", "pu_sub_title", "pu_title_original"], on: true },
-    { key: "author", label: "Author", cols: ["pu_author", "pu_translator", "pu_draw"], on: true },
+    { key: "author", label: "Author", cols: ["pu_author"], on: true },
     { key: "tags", label: "Tags", cols: ["pu_tags"], on: true },
-    { key: "other", label: "Other fields", title: "Publisher, series, collection, observations…",
-      cols: ["pu_publisher", "pu_collection", "pu_serie", "pu_obs"], on: true },
+    { key: "other", label: "Other fields", title: "Translator, drawings, publisher, series, collection, observations…",
+      cols: ["pu_translator", "pu_draw", "pu_publisher", "pu_collection", "pu_serie", "pu_obs"], on: true },
   ];
   const scopeDefault = SCOPES.filter(x => x.on).map(x => x.key).join(",");
   let scope = new Set(SCOPES.filter(x => x.on).map(x => x.key));
@@ -88,7 +88,12 @@
     const cols = [...new Set([...listCols, ...Object.keys(extra).filter(c => c !== "tag")])];
     rows = Store.q(`SELECT ${cols.join(", ")} FROM books`);
     const tagCount = new Map();
+    // digital files of the books (page ePub); the filter shows once there are some
+    const files = App.digital.byBook();
+    $("#f_kind").hidden = !files.size;
+    if (!files.size) $("#f_kind").value = "";
     for (const r of rows) {
+      r._files = files.get(r.pu_id) || [];
       r._s = norm(F.search.map(c => r[c]).join(" "));
       r._g = {};
       // the ISBN is always searched, whatever is ticked (with or without hyphens)
@@ -170,6 +175,7 @@
         extra[k] = v === "" ? EMPTY : v;
       }
     }
+    $("#f_kind").value = !$("#f_kind").hidden && ["physical", "digital"].includes(p.get("kind")) ? p.get("kind") : "";
     if (p.get("sort")) sort.col = p.get("sort");
     if (p.get("dir") === "desc") sort.dir = -1;
     page = Math.max(0, (parseInt(p.get("page"), 10) || 1) - 1);
@@ -186,6 +192,7 @@
       if (v !== "") p.set(col, v === EMPTY ? "" : v);
     }
     for (const [k, v] of Object.entries(extra)) p.set(k, v === EMPTY ? "" : v);
+    if ($("#f_kind").value) p.set("kind", $("#f_kind").value);
     if (sort.col !== "pu_title") p.set("sort", sort.col);
     if (sort.dir < 0) p.set("dir", "desc");
     if (page > 0) p.set("page", page + 1);
@@ -253,7 +260,11 @@
       .concat(Object.entries(extra).filter(([k]) => k !== "tag"));
     const tag = extra.tag ? norm(extra.tag) : "";
     const keys = SCOPES.filter(x => scope.has(x.key)).map(x => x.key);
+    const kind = $("#f_kind").value;
+    $("#f_kind").classList.toggle("set", !!kind);
     view = rows.filter(r => {
+      // a paper book that also has a file is in both
+      if (kind === "digital" ? !r._files.length : kind === "physical" && App.digital.isDigitalOnly(r)) return false;
       // every word must be in one of the ticked fields
       for (const t of tokens) {
         if (keys.some(k => r._g[k].includes(t))) continue;
@@ -292,7 +303,8 @@
 
   function cell(r, c) {
     const v = r[c];
-    if (c === "pu_title") return `<span class="title">${esc(v)}</span>`;
+    if (c === "pu_title") return `<span class="title">${esc(v)}</span>` + r._files.map(App.digital.badge).join("");
+    if (c === "pu_tags") return r._tags.map(t => `<a class="flt" href="#" data-f="tag" data-v="${esc(t)}" title="${esc(T("Show all with this {field}", { field: T("Tag").toLowerCase() }))}">${esc(t)}</a>`).join(", ");
     if (LINK_COLS.has(c) && v != null && v !== "") {
       return `<a class="flt" href="#" data-f="${c}" data-v="${esc(v)}" title="${esc(T("Show all with this {field}", { field: label(c).toLowerCase() }))}">${esc(v)}</a>`;
     }
@@ -327,6 +339,7 @@
     $("#empty").hidden = view.length > 0;
     renderPager();
     renderSelBar();
+    $("#btnSaveFiles").hidden = Store.mode !== "server" || !App.epubsOf(view.map(r => r.pu_id)).length;
     writeUrl();
     if (highlightId) {
       const tr = $(`#grid tr[data-id="${highlightId}"]`);
@@ -528,7 +541,10 @@
       + `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5"/><path d="M14 10a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5"/></svg></a>` : "";
     const allBy = f.wiki ? `<a href="#" class="all-by" data-act="allby" title="${esc(T("Close this window and show all the books of this author in the list"))}">${esc(T("All the books by this author"))}</a>` : "";
     const label = f.nolabel ? "" : `<label for="${id}"${f.wiki ? ' class="lbl-row"' : ""}>${esc(T(f.label))}${f.required ? " *" : ""}${wiki}${allBy}</label>`;
-    return `<div class="${cls}${f.nolabel ? " nolabel" : ""}">${label}${input}${hint}</div>`;
+    // digital books: the size of the file in the place of the dimensions (see showKind)
+    const fileSize = f.col !== "pu_dimensions" ? "" : `<div class="field s-${span}" id="edSizeBox" hidden><label for="edSize">${esc(T("File size"))}</label>
+      <input id="edSize" readonly tabindex="-1"></div>`;
+    return `<div class="${cls}${f.nolabel ? " nolabel" : ""}" data-col="${f.col}">${label}${input}${hint}</div>${fileSize}`;
   }
 
   function buildEditor() {
@@ -539,8 +555,8 @@
         <header class="ed-head">
           <div class="ed-titles"><h2 id="edTitle"></h2><div class="ed-sub" id="edSub"></div></div>
           <button type="button" class="btn small" data-act="first" title="First in the list (Alt+Home)">« First</button>
-          <button type="button" class="btn small" data-act="prev" title="Previous (Alt+←)">‹ Previous</button>
-          <button type="button" class="btn small" data-act="next" title="Next (Alt+→)">Next ›</button>
+          <button type="button" class="btn small" data-act="prev" title="Previous (← or Alt+←)">‹ Previous</button>
+          <button type="button" class="btn small" data-act="next" title="Next (→ or Alt+→)">Next ›</button>
           <button type="button" class="btn small" data-act="last" title="Last in the list (Alt+End)">Last »</button>
           <button type="button" class="btn small ed-close" data-act="close" title="Close (Esc)">✕</button>
         </header>
@@ -554,6 +570,7 @@
               <label class="btn small" title="Choose an image file for the cover">Change…<input type="file" id="coverFile" accept="image/*" hidden></label>
               <button type="button" class="btn small ghost" data-act="rmcover" id="coverRm">Remove</button>
             </div>
+            <div class="ed-files" id="edFiles" data-no-t></div>
           </aside>
           <div class="ed-right">
             <nav class="tabs">${F.groups.map((g, i) =>
@@ -564,7 +581,7 @@
             </div>
           </div>
         </div>
-        <div class="ed-modline"><span class="dlg-status"></span><span class="muted small" id="edModified"></span></div>
+        <div class="ed-modline"><span class="dlg-status"></span><span class="muted small" id="edPath" data-no-t></span><span class="muted small" id="edModified"></span></div>
         <footer class="ed-foot">
           <button type="button" class="btn" data-act="duplicate" title="Create a new record with this data">Duplicate</button>
           <button type="button" class="btn" data-act="wookfill" title="Fill the empty fields (and the cover) from wook.pt, using the ISBN">Fill from wook.pt</button>
@@ -574,7 +591,7 @@
           <button type="button" class="btn" data-act="close" title="Close the window (Esc)">Close</button>
           <button type="button" class="btn" data-act="savestay" title="Save and keep this record open (Ctrl+S)">Save</button>
           <button type="button" class="btn" data-act="savenext" title="Save and open the next in the list (Alt+Enter)">Save and next</button>
-          <button type="submit" class="btn primary" title="Save and close the window (Ctrl+Enter)">Save and close</button>
+          <button type="submit" class="btn primary" data-act="saveclose" title="Save and close the window (Ctrl+Enter)">Save and close</button>
         </footer>
       </form>
       ${lookupsUsed.map(c => `<datalist id="dl_${c}"></datalist>`).join("")}
@@ -588,7 +605,7 @@
       if (e.target.type === "number" && e.target.value !== "" && !(parseInt(e.target.value, 10) >= 1)) e.target.value = "";
       if (e.target.name && fieldByCol[e.target.name] && fieldByCol[e.target.name].isbn) showIsbn(e.target.name);
     });
-    form.addEventListener("submit", e => { e.preventDefault(); saveEditor(); });
+    form.addEventListener("submit", e => { e.preventDefault(); if (!e.submitter || e.submitter.dataset.act !== "savenext") saveEditor(); });
     form.addEventListener("click", e => {
       const b = e.target.closest("[data-act],[data-tab]");
       if (!b) return;
@@ -637,7 +654,18 @@
     });
     tagInput.addEventListener("change", addTag);
     dlg.addEventListener("cancel", e => { e.preventDefault(); closeEditor(); });
+    // ← and → go to the book before and after. In a field they move the cursor, as always; but the title has the
+    // cursor when a book opens, so there they change book until something is typed or clicked
+    const FIELD = "input, textarea, select, [contenteditable]";
+    dlg.addEventListener("pointerdown", e => { if (e.target.closest(FIELD + ", label")) ed.browsing = false; });
+    dlg.addEventListener("input", () => { ed.browsing = false; });
     dlg.addEventListener("keydown", e => {
+      const arrow = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+      if (arrow && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        if (ed.id && (ed.browsing || !e.target.closest(FIELD))) { e.preventDefault(); step(arrow); }
+        return;
+      }
+      if (!/^(Alt|Control|Meta|Shift)$/.test(e.key)) ed.browsing = false;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); saveAndStay(); }
       else if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); saveEditor(); }
       else if (e.altKey && e.key === "Enter") { e.preventDefault(); saveAndNext(); }
@@ -706,6 +734,7 @@
     const dlg = $("#editor");
     ed.id = id;
     ed.dirty = !!preset;
+    ed.browsing = !!id;
     let data;
     if (id) {
       data = Store.q("SELECT * FROM books WHERE pu_id=?", [id])[0];
@@ -720,13 +749,43 @@
       $("#edModified").textContent = "";
     }
     for (const act of ["duplicate", "first", "prev", "next", "last", "savenext"]) $(`[data-act=${act}]`, dlg).hidden = !id;
+    // several books selected: Enter saves and opens the next one; on the last, and otherwise, it saves and closes
+    const list = walk(), at = list.findIndex(r => r.pu_id === id), go = !!id && several() && at < list.length - 1;
+    const next = $("[data-act=savenext]", dlg);
+    next.type = go ? "submit" : "button";
+    next.classList.toggle("primary", go);
+    $("[data-act=saveclose]", dlg).classList.toggle("primary", !go);
+    if (id && several()) $("#edTitle").insertAdjacentHTML("beforeend", ` <small class="ed-count">${at + 1} / ${list.length}</small>`);
     $(".dlg-status", dlg).textContent = "";
+    const files = id ? App.digital.ofBook(id) : [];
+    $("#edFiles").innerHTML = files.map(f => `<span class="ed-file">${App.digital.badge(f)}${App.digital.downloadButton(f, T("Download"))}</span>`).join("");
+    showPaths(files);
+    showKind(id ? data : { ...data, pu_file_size: null }, files);
     ed.cover = preset && preset._coverUrl ? { url: preset._coverUrl } : null;
     showCover(id ? coverSrc(id) : ed.cover ? ed.cover.url : null);
     fillForm(data);
     ed.original = JSON.stringify(collect());
     if (!dlg.open) { showTab(F.groups[0].id); dlg.showModal(); }
     $("#e_pu_title").focus();
+  }
+
+  // the whole path of the book's digital files, on the line of "Modified…"
+  async function showPaths(files) {
+    const box = $("#edPath"), turn = showPaths.turn = {};
+    box.textContent = "";
+    if (!files.length || Store.mode !== "server") return;
+    const paths = await Promise.all(files.map(App.digital.fullPath));
+    if (showPaths.turn === turn) box.innerHTML = paths.map(p => `<span>${esc(p)}</span>`).join("");      // not another book by now
+  }
+
+  // a book that is only a file has a size, but no dimensions and no place on a shelf
+  // (what those fields hold stays in the database)
+  function showKind(data, files) {
+    const digital = App.digital.isDigitalOnly(data);
+    for (const col of ["pu_dimensions", "pu_local"]) $(`#editor [data-col=${col}]`).hidden = digital;
+    $("#edSizeBox").hidden = !digital;
+    const bytes = data.pu_file_size || files.reduce((n, f) => n + f.file_size, 0);
+    $("#edSize").value = bytes ? App.digital.size(bytes) : "";
   }
 
   // "#12 · by Author · Publisher · Year", like the subtitle of an album page
@@ -775,16 +834,23 @@
     return true;
   }
 
+  let back = null;                      // the page that asked for this book (ePub -> Approved -> Fill from wook.pt)
+
   async function closeEditor(force) {
     if (!force && !(await resolveChanges("close"))) return false;
     $("#editor").close();
+    if (back) { location.href = back; back = null; }
     return true;
   }
 
+  // the books that next / previous go through: the selected ones, when the open book is one of several
+  const several = () => selected.size > 1 && selected.has(ed.id);
+  const walk = () => (several() ? view.filter(r => selected.has(r.pu_id)) : view);
+
   async function step(delta) {
     if (!ed.id) return;
-    const i = view.findIndex(r => r.pu_id === ed.id);
-    const next = view[i + delta];
+    const list = walk(), i = list.findIndex(r => r.pu_id === ed.id);
+    const next = list[i + delta];
     if (!next) { App.toast(delta < 0 ? T("This is the first in the list.") : T("This is the last in the list.")); return; }
     if (!(await resolveChanges("continue"))) return;
     openEditor(next.pu_id);
@@ -792,8 +858,9 @@
 
   // first (0) or last (Infinity) record of the list
   async function jump(where) {
-    if (!ed.id || !view.length) return;
-    const target = view[where === 0 ? 0 : view.length - 1];
+    const list = walk();
+    if (!ed.id || !list.length) return;
+    const target = list[where === 0 ? 0 : list.length - 1];
     if (target.pu_id === ed.id) { App.toast(where === 0 ? T("This is the first in the list.") : T("This is the last in the list.")); return; }
     if (!(await resolveChanges("continue"))) return;
     openEditor(target.pu_id);
@@ -803,15 +870,16 @@
   async function saveAndStay() {
     if (!(await saveEditor({ stay: true }))) return;
     openEditor(ed.lastSaved);
+    ed.browsing = false;                 // still working on this one
   }
 
   // save, then open the next record in the list
   async function saveAndNext() {
     if (!ed.id) return saveAndStay();
     const id = ed.id;
+    // which one is next is seen before saving: a new title can change the order of the list
+    const list = walk(), next = list[list.findIndex(r => r.pu_id === id) + 1];
     if (hasChanges() && !(await saveEditor({ stay: true }))) return;
-    const i = view.findIndex(r => r.pu_id === id);
-    const next = view[i + 1];
     if (!next) { openEditor(id); App.toast(T("This is the last in the list.")); return; }
     openEditor(next.pu_id);
   }
@@ -828,7 +896,7 @@
     if (!v.pu_title) { showTab(F.groups[0].id); $("#e_pu_title").focus(); App.toast(T("The title is required."), "error"); return false; }
     if (v.pu_isbn) {
       const dup = Store.q("SELECT pu_id, pu_title FROM books WHERE pu_isbn=? AND pu_id<>?", [v.pu_isbn, ed.id || -1]);
-      if (dup.length && !confirm(T("A book with this ISBN already exists:") + `\n#${dup[0].pu_id} ${dup[0].pu_title}\n\n` + T("Save anyway?"))) return false;
+      if (dup.length && !(await App.sure(T("Save anyway?"), T("A book with this ISBN already exists:") + `\n#${dup[0].pu_id} ${dup[0].pu_title}`, T("Save")))) return false;
     }
     const cols = Object.keys(v);
     const stamp = App.nowStamp();
@@ -871,15 +939,18 @@
 
   async function deleteBook() {
     const title = $("#e_pu_title").value;
-    if (!confirm(T("Delete \"{title}\" (#{id})?", { title, id: ed.id }) + "\n\n" + T("This cannot be undone."))) return;
+    if (!(await App.sure(T("Delete \"{title}\" (#{id})?", { title, id: ed.id }), T("This cannot be undone."), T("Delete"), true))) return;
     const id = ed.id;
+    const files = App.digital.ofBook(id), alsoFiles = await App.digital.askDelete(files);
     try {
       Store.tx(() => {
         Store.run("DELETE FROM tags_reference WHERE tags_ref_book=?", [id]);
+        App.digital.forget([id]);
         Store.run("DELETE FROM books WHERE pu_id=?", [id]);
       });
     } catch (e) { App.toast(T("Error deleting: {error}", { error: e.message }), "error"); return; }
     if (!(await App.commit(T("Book deleted.")))) return;
+    if (alsoFiles) await App.digital.deleteCopies(files);
     selected.delete(id);
     if (Store.mode === "server") fetch(Store.apiUrl(`api/cover?id=${id}`), { method: "DELETE" }).catch(() => {});
     closeEditor(true);
@@ -978,7 +1049,7 @@
     const isbn = isbnDigits(raw);
     if (isbn.length !== 10 && isbn.length !== 13) { isbnMsg(T("Type an ISBN (10 or 13 digits) or paste a wook.pt link."), "error-text"); return; }
     const have = findIsbn(isbn);
-    if (have.length && confirm(T("You already have this ISBN:") + `\n#${have[0].pu_id} ${have[0].pu_title}\n\n` + T("Open that record instead?"))) {
+    if (have.length && (await App.sure(T("Open that record instead?"), T("You already have this ISBN:") + `\n#${have[0].pu_id} ${have[0].pu_title}`, T("Open")))) {
       $("#isbnDlg").close();
       openEditor(have[0].pu_id);
       return;
@@ -1010,7 +1081,7 @@
     if (!d.found) { isbnFailed(d.error ? "wook.pt: " + d.error : T("Could not read that page."), link, newDefaults()); return; }
     $("#isbnDlg").close();
     const have = d.isbn ? findIsbn(d.isbn) : [];
-    if (have.length && confirm(T("You already have this ISBN:") + `\n#${have[0].pu_id} ${have[0].pu_title}\n\n` + T("Open that record instead?"))) {
+    if (have.length && (await App.sure(T("Open that record instead?"), T("You already have this ISBN:") + `\n#${have[0].pu_id} ${have[0].pu_title}`, T("Open")))) {
       openEditor(have[0].pu_id);
       return;
     }
@@ -1076,9 +1147,10 @@
     btn.textContent = btnText;
     if (!d.found) { App.toast(d.error ? "wook.pt: " + d.error : T("This ISBN was not found on wook.pt."), "error"); return; }
     const filled = [];   // [field label, value shown]
+    // (a hidden field is left alone: a digital book does not have the size of the paper one)
     for (const [col, v] of Object.entries(wookMap(d))) {
       const el = $("#e_" + col);
-      if (el && v && !el.value.trim()) { el.value = v; filled.push([label(col), String(v)]); }
+      if (el && v && !el.value.trim() && !el.closest("[hidden][data-col]")) { el.value = v; filled.push([label(col), String(v)]); }
     }
     const added = subjectTags(d, ed.tags);
     if (added.length) { renderTags(); filled.push([T("Tags"), added.join(", ")]); }
@@ -1133,11 +1205,27 @@
     render();
   }
 
+  // the ticks stay when the search changes: some of the selected books may not be in the list on the page
+  const inView = () => view.filter(r => selected.has(r.pu_id)).map(r => r.pu_id);
+
+  // what to work on: [[value, text, ids], …], the first is the default (never books that can't be seen, if others can)
+  function choices() {
+    const all = view.map(r => r.pu_id), here = inView(), some = [...selected], out = some.length - here.length, list = [];
+    if (here.length) list.push(["here", out ? T("Only the {n} selected in this list", { n: here.length }) : T("Only the {n} selected", { n: here.length }), here]);
+    if (out) list.push(["some", here.length ? T("All {n} selected, also the {m} that are not in this list", { n: some.length, m: out }) : T("The {n} selected, which are not in this list", { n: some.length }), some]);
+    if (all.length > here.length) list.push(["all", T("All {n} in the list", { n: all.length }), all]);
+    return some.length ? list : [["all", T("All {n} in the list", { n: all.length }), all]];
+  }
+
+  const choiceHtml = (name, list) => list.map(([v, t], i) => `<label class="check"><input type="radio" name="${name}" value="${v}" ${i ? "" : "checked"}> ${esc(t)}</label>`).join("");
+
   function renderSelBar() {
     const n = selected.size;
     $("#selBar").hidden = n === 0;
     if (!n) return;
     $("#selCount").textContent = n;
+    const out = n - inView().length;
+    $("#selOut").textContent = out ? T("{n} of them not in this list", { n: out }) : "";
     const notIn = view.filter(r => !selected.has(r.pu_id)).length;
     $("#selAll").hidden = notIn === 0;
     $("#selAll").textContent = T("Select all {n} in the list", { n: view.length });
@@ -1156,11 +1244,39 @@
     return div;
   }
 
+  // before exporting or deleting: only the selected ones, or every one in the list? The ids, or null
+  // (nothing selected: the whole list)
+  async function askWhich(title, note, ok, danger, which = choices()) {
+    const answer = App.confirmBox(title(which[0][2].length), (which.length > 1 || which[0][0] === "some" ? `<div class="radio-row titles-scope">${choiceHtml("which", which)}</div>` : "")
+      + `<div data-note></div>`, { ok: ok(which[0][2].length), danger });
+    const dlg = $$(".confirm-dlg").pop();
+    let ids = which[0][2];
+    const show = () => {
+      $("h3", dlg).textContent = title(ids.length);
+      $("[data-a=yes]", dlg).textContent = ok(ids.length);
+      $("[data-note]", dlg).innerHTML = note(ids.length, ids);
+    };
+    dlg.addEventListener("change", e => {
+      if (e.target.name === "which") ids = which.find(([v]) => v === e.target.value)[2];
+      show();
+    });
+    show();
+    return (await answer) ? ids : null;
+  }
+
+  const batchIds = () => choices().find(([v]) => v === $("#batchScope input:checked").value)[2];
+  const showBatchCount = () => { $("#batchN").textContent = T("{n} book(s)", { n: batchIds().length }); };
+
   function wireBatch() {
+    $("#batchScope").addEventListener("change", showBatchCount);
     $("#selNone").addEventListener("click", () => { selected.clear(); render(); });
     $("#selAll").addEventListener("click", () => { for (const r of view) selected.add(r.pu_id); render(); });
     $("#batchEdit").addEventListener("click", () => {
-      $("#batchN").textContent = T("{n} book(s)", { n: selected.size });
+      // the selected ones, or every one in the list (with the filter, on all its pages)
+      const which = choices();
+      $("#batchScope").hidden = which.length === 1 && which[0][0] !== "some";
+      $("#batchScope").innerHTML = choiceHtml("batchWhich", which);
+      showBatchCount();
       $("#batchRows").innerHTML = "";
       $("#bTagAdd").value = $("#bTagRm").value = "";
       batchRow();
@@ -1179,7 +1295,15 @@
     $("#batchRows").addEventListener("click", e => { if (e.target.closest("[data-rm]")) e.target.closest(".batch-row").remove(); });
     $("#batchForm").addEventListener("submit", e => { e.preventDefault(); applyBatch(); });
     $("#batchDelete").addEventListener("click", deleteSelected);
-    $("#batchExport").addEventListener("click", exportSelected);
+    $("#btnExportList").addEventListener("click", exportData);
+    $("#btnSaveFiles").addEventListener("click", () => App.saveEpubs(choices().filter(([v]) => v !== "some")));
+    $("#batchTitles").addEventListener("click", async () => {
+      const here = view.filter(r => selected.has(r.pu_id)), list = here.concat(rows.filter(r => selected.has(r.pu_id) && !here.includes(r)));
+      const books = l => l.map(r => ({ id: r.pu_id, title: r.pu_title, number: r.pu_volume_serie }));
+      if (!(await App.replaceBookTitles(books(here.length ? here : list), books(view), here.length && list.length > here.length ? books(list) : null))) return;
+      loadRows();
+      render();
+    });
   }
 
   async function applyBatch() {
@@ -1193,10 +1317,11 @@
     }
     const tagAdd = $("#bTagAdd").value.trim(), tagRm = $("#bTagRm").value.trim();
     if (!changes.length && !tagAdd && !tagRm) { App.toast(T("Choose at least one field or tag to change.")); return; }
-    const ids = [...selected];
-    const desc = changes.map(([c, v]) => `• ${label(c)} → ${v === "" || v == null ? T("(empty)") : v}`)
-      .concat(tagAdd ? ["• " + T("add tag \"{tag}\"", { tag: tagAdd })] : [], tagRm ? ["• " + T("remove tag \"{tag}\"", { tag: tagRm })] : []).join("\n");
-    if (!confirm(T("Change {n} book(s)?", { n: ids.length }) + "\n\n" + desc)) return;
+    const ids = batchIds();
+    const desc = changes.map(([c, v]) => `${label(c)} → ${v === "" || v == null ? T("(empty)") : v}`)
+      .concat(tagAdd ? [T("add tag \"{tag}\"", { tag: tagAdd })] : [], tagRm ? [T("remove tag \"{tag}\"", { tag: tagRm })] : []);
+    if (!(await App.confirmBox(T("Change {n} book(s)?", { n: ids.length }), `<ul class="copy-list">${desc.map(t => `<li>${esc(t)}</li>`).join("")}</ul>`,
+      { ok: T("Change {n} book(s)", { n: ids.length }) }))) return;
     const stamp = App.nowStamp();
     try {
       Store.tx(() => {
@@ -1217,7 +1342,7 @@
         }
       });
     } catch (err) { App.toast(T("Error: {error}", { error: err.message }), "error"); return; }
-    if (!(await App.commit(`${ids.length} book(s) updated.`))) return;
+    if (!(await App.commit(T("{n} book(s) changed.", { n: ids.length })))) return;
     $("#batchDlg").close();
     loadRows();
     fillFilterOptions();
@@ -1225,59 +1350,47 @@
     render();
   }
 
-  // export package: books.json + manifest.json (+ covers/ when the server is running)
-  async function exportSelected() {
-    const ids = [...selected];
-    const marks = ids.map(() => "?").join(",");
-    const books = Store.q(`SELECT * FROM books WHERE pu_id IN (${marks}) ORDER BY pu_title COLLATE NOCASE`, ids);
-    const manifest = { app: "Library", format: 1, exported: new Date().toISOString(), source: Store.name, count: books.length };
-    const base = `library-export-${App.fileStamp()}-${books.length}-books`;
-    if (Store.mode !== "server") {
-      App.download(base + ".json", JSON.stringify({ manifest, books }, null, 1), "application/json");
-      App.toast(T("Exported {n} book(s) without covers (covers need the local server).", { n: books.length }), "ok");
-      return;
-    }
-    // where to save it: asked every time, starting in the folder used last time
-    let last = "";
-    try { last = localStorage.getItem("library.exportDir") || ""; } catch { /* none */ }
-    const dir = await App.browseFile("folder", { title: T("Where to save the export of {n} book(s)?", { n: books.length }), ok: T("Save here"), start: last || "tmp" });
-    if (!dir) return;
-    try { localStorage.setItem("library.exportDir", dir); } catch { /* ignore */ }
-    const btn = $("#batchExport");
-    btn.disabled = true;
-    try {
-      const r = await fetch(Store.apiUrl(`api/package/export?save=${encodeURIComponent(base + ".zip")}&dir=${encodeURIComponent(dir)}`), {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ manifest, books }) });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error || r.status);
-      App.toast(T("Exported {n} book(s) with their covers.", { n: books.length }), "ok");
-      const mb = (j.size / 1024 / 1024).toLocaleString(window.APP_CONFIG.locale, { maximumFractionDigits: 1 });
-      await App.messageBox(T("Export finished"), `<dl class="info">
-        <dt>${T("Books")}</dt><dd>${books.length}</dd>
-        <dt>${T("Covers")}</dt><dd>${j.covers}</dd>
-        <dt>${T("File")}</dt><dd><code>${esc(j.file)}</code><br><span class="muted">${mb} MB</span></dd>
-        <dt>${T("Folder")}</dt><dd><code>${esc(j.path.replace(/[\\/][^\\/]+$/, ""))}</code></dd>
-      </dl><p class="muted small">${T("Import it in another library with Settings → Import package.")}</p>`);
-    } catch (e) { App.toast(T("Export failed: {error}", { error: e.message }), "error"); }
-    btn.disabled = false;
+  // Export Data: the ticked books of this list, or the whole list; always everything they have, in one .zip
+  async function exportData() {
+    if (!view.length) return;
+    if (Store.mode !== "server") { App.toast(T("Export Data needs the local server (start.command)."), "error"); return; }
+    const D = App.digital, byBook = D.byBook();
+    const authors = new Map(Store.q("SELECT pu_id, pu_author FROM books").map(b => [b.pu_id, String(b.pu_author || "").trim()]));
+    // always {database}_{author}
+    const name = ids => {
+      const found = new Map(ids.map(id => [App.norm(authors.get(id) || ""), authors.get(id)]));
+      return [Store.alias || Store.name.replace(/\.[^.]+$/, ""), found.size > 1 ? T("various") : [...found.values()][0]].filter(Boolean).join("_").replace(/[\\/:*?"<>|\x00-\x1f]/g, "_");
+    };
+    const ids = await askWhich(n => T("Export {n} book(s)?", { n }), (n, list) => {
+      const files = list.flatMap(id => byBook.get(id) || []);
+      return `<p class="export-as">${esc(name(list))}.zip</p><p>${esc(T("Everything goes: data, covers and {n} digital file(s) ({size}).", { n: files.length, size: D.size(files.reduce((s, f) => s + f.file_size, 0)) }))}</p>`;
+    }, () => T("Export Data"), false, choices().filter(([v]) => v !== "some"));
+    if (ids) await App.exportData(ids, name(ids));
   }
 
   async function deleteSelected() {
-    const ids = [...selected];
-    if (!confirm(T("Delete {n} book(s)?", { n: ids.length }) + "\n\n" + T("This cannot be undone."))) return;
+    const many = n => n > 20 && Store.mode === "server";
+    const ids = await askWhich(n => T("Delete {n} book(s)?", { n }), n => `<p class="pre">${esc(T("This cannot be undone.")
+      + (many(n) ? "\n" + T("As they are many, a backup of the database is made first. The covers are not in it.") : ""))}</p>`, n => T("Delete {n} book(s)", { n }), true);
+    if (!ids) return;
+    const byBook = App.digital.byBook(), files = ids.flatMap(id => byBook.get(id) || []), alsoFiles = await App.digital.askDelete(files);
     const marks = ids.map(() => "?").join(",");
     try {
       Store.tx(() => {
+        App.digital.forget(ids);
         Store.run(`DELETE FROM tags_reference WHERE tags_ref_book IN (${marks})`, ids);
         Store.run(`DELETE FROM books WHERE pu_id IN (${marks})`, ids);
       });
     } catch (err) { App.toast(T("Error: {error}", { error: err.message }), "error"); return; }
-    if (!(await App.commit(`${ids.length} book(s) deleted.`))) return;
-    if (Store.mode === "server") for (const id of ids) fetch(Store.apiUrl(`api/cover?id=${id}`), { method: "DELETE" }).catch(() => {});
+    if (!(await App.commit(T("{n} book(s) deleted.", { n: ids.length }), { backup: many(ids.length) }))) return;
+    if (alsoFiles) await App.digital.deleteCopies(files);
     selected.clear();
     loadRows();
     fillFilterOptions();
     render();
+    if (Store.mode === "server") for (let i = 0; i < ids.length; i += 10) {        // a few at a time
+      await Promise.all(ids.slice(i, i + 10).map(id => fetch(Store.apiUrl(`api/cover?id=${id}`), { method: "DELETE" }).catch(() => {})));
+    }
   }
 
   /* ================= events ================= */
@@ -1313,6 +1426,7 @@
       if (v !== "") parts.push(label(col) + ": " + (v === EMPTY ? T("(empty)") : v));
     }
     for (const [k, v] of Object.entries(extra)) parts.push((k === "tag" ? T("Tag") : label(k)) + ": " + (v === EMPTY ? T("(empty)") : v));
+    if ($("#f_kind").value) parts.push($("#f_kind").selectedOptions[0].textContent);
     return parts;
   }
 
@@ -1323,8 +1437,8 @@
     $("#prFilter").textContent = T("Filter: {f}", { f: parts.length ? parts.join(" · ") : T("none (all the books)") })
       + " — " + T("sorted by {col}", { col: label(sort.col) + (sort.dir < 0 ? " ↓" : "") });
     $("#prWhichList").textContent = T("The {n} book(s) in the list", { n: view.length });
-    $("#prWhichSel").textContent = T("Only the {n} selected", { n: selected.size });
-    $("#prWhichBox").hidden = selected.size === 0;
+    $("#prWhichSel").textContent = T("Only the {n} selected", { n: inView().length });
+    $("#prWhichBox").hidden = !inView().length;
     $("input[name=prWhich][value=list]").checked = true;
     $(`input[name=prOrient][value=${pr.orient}]`).checked = true;
     $("#prSize").value = pr.size;
@@ -1485,6 +1599,7 @@
   function clearFilters(doRender = true) {
     $("#q").value = "";
     for (const col of F.filters) $(`#f_${col}`).value = "";
+    $("#f_kind").value = "";
     extra = {};
     page = 0;
     if (doRender) render();
@@ -1494,7 +1609,8 @@
     let t;
     $("#q").addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => { page = 0; render(); }, 150); });
     $("#filters").addEventListener("change", e => { if (e.target.matches("select")) { page = 0; render(); } });
-    $("#clearFilters").addEventListener("click", () => clearFilters());
+    // the search, all the filters and the ticks (they would go in the next export), and ready to type
+    $("#qClear").addEventListener("click", () => { clearTimeout(t); selected.clear(); clearFilters(); $("#q").focus(); });
     $("#chips").addEventListener("click", e => {
       const b = e.target.closest("button[data-rm]");
       if (!b) return;
@@ -1515,6 +1631,7 @@
       const tr = e.target.closest("tr[data-id]");
       if (!tr) return;
       const id = Number(tr.dataset.id);
+      if (e.target.closest("a.file-badge")) return;          // opens the digital file
       const link = e.target.closest("a.flt");
       if (link) { e.preventDefault(); filterBy(link.dataset.f, link.dataset.v); return; }
       if (e.target.closest(".sel-col")) {
@@ -1553,9 +1670,7 @@
       if (e.key === "/" && !typing) { e.preventDefault(); $("#q").focus(); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "n") { e.preventDefault(); openEditor(null); }
     });
-    window.addEventListener("beforeunload", e => {
-      if ($("#editor").open && hasChanges()) { e.preventDefault(); e.returnValue = ""; }
-    });
+    App.unsaved = () => $("#editor").open && hasChanges();
   }
 
   App.boot(async () => {
@@ -1563,12 +1678,13 @@
     const sw = $("#dbSwitch");
     if (sw && $("#btnCols")) { sw.before($("#btnCols")); $("#btnCols").classList.add("top-cols"); }
     if (sw && $("#btnPrint")) { $("#btnCols").before($("#btnPrint")); $("#btnPrint").classList.add("top-cols"); }
-    const open = new URLSearchParams(location.search).get("id");
+    const asked = new URLSearchParams(location.search), open = asked.get("id");
     if (!location.search) {
       const last = await lastFilter();
       if (last) history.replaceState(null, "", "?" + last);
     }
     pageSize = Number(window.APP_CONFIG.pageSize) || Number(Store.param("SHOW_RECORDS")) || 80;
+    await App.digital.upgrade();
     loadWords();
     buildEditor();
     readUrl();          // reads extra filters, which decide the columns loaded
@@ -1582,6 +1698,12 @@
     wireBatch();
     wireIsbn();
     render();
-    if (open) openEditor(Number(open));
+    if (open) {
+      await openEditor(Number(open));
+      if (asked.has("wook") && $("#editor").open) {
+        back = "digital.html#approved";
+        fillEmptyFromWook($("#editor [data-act=wookfill]"));
+      }
+    }
   });
 })();

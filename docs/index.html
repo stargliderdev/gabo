@@ -76,6 +76,7 @@
       <a href="#features"><span lang="pt">Funcionalidades</span><span lang="en">Features</span></a>
       <a href="#screenshots"><span lang="pt">Imagens</span><span lang="en">Screenshots</span></a>
       <a href="#install"><span lang="pt">Instalação</span><span lang="en">Installation</span></a>
+      <a href="manual.html"><span lang="pt">Manual</span><span lang="en">User guide</span></a>
       <a href="#windows"><span lang="pt">App Windows</span><span lang="en">Windows app</span></a>
     </nav>
     <div class="lang"><button data-set="pt">PT</button><button data-set="en">EN</button></div>
@@ -88,10 +89,11 @@
     <div>
       <h1 lang="pt">A sua biblioteca, <span>arrumada</span>.</h1>
       <h1 lang="en">Your library, <span>in order</span>.</h1>
-      <p class="lead" lang="pt">Gabo gere uma colecção de livros e revistas no navegador ou como aplicação Windows: pesquisa rápida, fichas completas, capas, dados da wook.pt, mapa das estantes, impressão, PDF e cópias de segurança automáticas, também para FTP.</p>
-      <p class="lead" lang="en">Gabo manages a collection of books and magazines in the browser or as a Windows app: fast search, complete records, covers, data from wook.pt, a map of the bookcases, printing, PDF and automatic backups, also to FTP.</p>
+      <p class="lead" lang="pt">Gabo gere uma colecção de livros, revistas e livros digitais no navegador ou como aplicação Windows: pesquisa rápida, fichas completas, capas, dados da wook.pt, mapa das estantes, impressão, PDF e cópias de segurança automáticas, também para FTP.</p>
+      <p class="lead" lang="en">Gabo manages a collection of books, magazines and e-books in the browser or as a Windows app: fast search, complete records, covers, data from wook.pt, a map of the bookcases, printing, PDF and automatic backups, also to FTP.</p>
       <div class="btns">
         <a class="btn primary" href="#install"><span lang="pt">Instalar</span><span lang="en">Install</span></a>
+        <a class="btn" href="manual.html"><span lang="pt">Manual</span><span lang="en">User guide</span></a>
         <a class="btn" href="#windows"><span lang="pt">App para Windows</span><span lang="en">Windows app</span></a>
         <a class="btn" href="../"><span lang="pt">Código no GitHub</span><span lang="en">Code on GitHub</span></a>
       </div>
@@ -111,14 +113,14 @@
         <ul lang="pt">
           <li>Tabela compacta, ordenável, com escolha das colunas</li>
           <li>Pesquisa com caixas "Pesquisar em" (título, autor, etiquetas, outros); o ISBN é sempre pesquisado</li>
-          <li>Clique num autor, tipo, localização, série, colecção ou ano para ver só esses livros</li>
+          <li>Clique num autor, tipo, localização, série, colecção, ano ou etiqueta para ver só esses livros</li>
           <li>O último filtro fica guardado, por base de dados</li>
           <li>Selecção múltipla: alterar, apagar ou exportar vários livros de uma vez</li>
         </ul>
         <ul lang="en">
           <li>Compact, sortable table with a choice of columns</li>
           <li>Search with "Search in" boxes (title, author, tags, other fields); the ISBN is always searched</li>
-          <li>Click an author, type, location, series, collection or year to see only those books</li>
+          <li>Click an author, type, location, series, collection, year or tag to see only those books</li>
           <li>The last filter is remembered, per database</li>
           <li>Multiple selection: edit, delete or export several books at once</li>
         </ul>
@@ -138,6 +140,23 @@
           <li>ISBN-10/13 validation and title case</li>
           <li>First / previous / next / last; Save, Save and next, Save and close</li>
           <li>Link to the author's Wikipedia page and "All the books by this author"</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3><i>📱</i><span lang="pt">Livros digitais</span><span lang="en">Digital books</span></h3>
+        <ul lang="pt">
+          <li>EPUB, MOBI, AZW3, PDF, DOCX, DOC, ODT, RTF, TXT e DjVu, escolhidos um a um ou por pasta</li>
+          <li>Título, autor, ano, série e capa lidos do próprio ficheiro</li>
+          <li>Dados comuns para muitos ficheiros de uma vez, antes de os aprovar</li>
+          <li>Cópias com nomes arrumados para uma pasta, partilha de rede ou FTP; os originais nunca são alterados</li>
+          <li>Guardar ePubs numa pasta, com a estrutura que escolher, em ePub ou em PDF (A5, A4, Letter)</li>
+        </ul>
+        <ul lang="en">
+          <li>EPUB, MOBI, AZW3, PDF, DOCX, DOC, ODT, RTF, TXT and DjVu, chosen one by one or by folder</li>
+          <li>Title, author, year, series and cover read from the file itself</li>
+          <li>Common data for many files at once, before you approve them</li>
+          <li>Copies with tidy names to a folder, network share or FTP; the originals are never changed</li>
+          <li>Save ePubs to a folder, with the structure you choose, as ePub or PDF (A5, A4, Letter)</li>
         </ul>
       </div>
       <div class="card">
@@ -177,14 +196,25 @@
           <li>Escolha e ordem das colunas, vertical ou horizontal, tamanho do texto</li>
           <li>Pré-visualização em A4</li>
           <li>"Guardar PDF" directamente, sem a janela de impressão</li>
-          <li>Exportar em SQLite, CSV, JSON, TAB ou SQL; pacotes com capas para outra base de dados</li>
         </ul>
         <ul lang="en">
           <li>Prints the filtered list, or only the selected books</li>
           <li>Choice and order of columns, portrait or landscape, text size</li>
           <li>A4 preview</li>
           <li>"Save PDF" straight away, without the print window</li>
-          <li>Export as SQLite, CSV, JSON, TAB or SQL; packages with covers for another database</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3><i>📦</i><span lang="pt">Exportar e importar</span><span lang="en">Exporting and importing</span></h3>
+        <ul lang="pt">
+          <li>Um só formato: um .zip com tudo (dados, capas, ficheiros digitais, prateleiras e listas)</li>
+          <li>Os livros seleccionados, ou a base de dados inteira</li>
+          <li>Ao importar, escolhe o que fazer com os livros repetidos</li>
+        </ul>
+        <ul lang="en">
+          <li>One format: a .zip with everything (data, covers, digital files, shelves and lists)</li>
+          <li>The selected books, or the whole database</li>
+          <li>When importing, you choose what to do with repeated books</li>
         </ul>
       </div>
       <div class="card">
@@ -221,12 +251,14 @@
         <h3><i>🌍</i><span lang="pt">Em qualquer lado</span><span lang="en">Anywhere</span></h3>
         <ul lang="pt">
           <li>macOS, Windows e Linux; app própria para Windows 10/11</li>
+          <li>A mesma pasta serve no Mac e no Windows, por exemplo num disco externo</li>
           <li>Acesso a partir de outros computadores da rede, com palavra-passe opcional</li>
           <li>Funciona sem Internet (o sql.js e as letras são descarregados no primeiro arranque)</li>
           <li>Tema escuro e claro; português e inglês, com editor de traduções</li>
         </ul>
         <ul lang="en">
           <li>macOS, Windows and Linux; its own app for Windows 10/11</li>
+          <li>The same folder works on Mac and Windows, for example on an external disk</li>
           <li>Access from other computers on the network, with an optional password</li>
           <li>Works offline (sql.js and the fonts are downloaded on the first start)</li>
           <li>Dark and light themes; Portuguese and English, with a translation editor</li>
@@ -241,6 +273,8 @@
     <p class="sub" lang="en">Click a picture to enlarge it.</p>
     <div class="gallery">
       <figure><img class="shot" src="screenshots/book-form.png" alt=""><figcaption><span lang="pt">Ficha do livro</span><span lang="en">Book record</span></figcaption></figure>
+      <figure><img class="shot" src="screenshots/ebooks-buffer.png" alt=""><figcaption><span lang="pt">Livros digitais em espera</span><span lang="en">Digital books in the buffer</span></figcaption></figure>
+      <figure><img class="shot" src="screenshots/save-epubs.png" alt=""><figcaption><span lang="pt">Guardar ePubs numa pasta</span><span lang="en">Saving ePubs to a folder</span></figcaption></figure>
       <figure><img class="shot" src="screenshots/print.png" alt=""><figcaption><span lang="pt">Impressão com pré-visualização e PDF</span><span lang="en">Printing with preview and PDF</span></figcaption></figure>
       <figure><img class="shot" src="screenshots/storage.png" alt=""><figcaption><span lang="pt">Mapa de arrumação</span><span lang="en">Storage map</span></figcaption></figure>
       <figure><img class="shot" src="screenshots/statistics.png" alt=""><figcaption><span lang="pt">Estatísticas</span><span lang="en">Statistics</span></figcaption></figure>
@@ -286,7 +320,7 @@
       </div>
       <div class="card">
         <h3><i>🐧</i>Linux / Raspberry Pi / NAS</h3>
-        <pre><code>git clone https://github.com/&lt;user&gt;/gabo.git
+        <pre><code>git clone https://github.com/stargliderdev/gabo.git
 cd gabo
 python3 server.py</code></pre>
         <p lang="pt" style="margin:0;color:#cfd0d8;font-size:14.5px">Para usar a partir de outros computadores, ponha <code>host = 0.0.0.0</code> e uma <code>password</code> em <code>etc/server.ini</code>.</p>
@@ -299,12 +333,12 @@ python3 server.py</code></pre>
         <h3><i>🚀</i><span lang="pt">Primeiro arranque</span><span lang="en">First start</span></h3>
         <ul lang="pt">
           <li>É criada uma biblioteca vazia em <code>db/books.sqlite3</code>.</li>
-          <li>Para usar uma base de dados que já tem: <b>Definições → Bases de dados → Escolher ficheiro…</b></li>
+          <li>Para usar uma base de dados que já tem: <b>Definições → Gestão das Bases de dados → Adicionar uma base de dados que já existe</b></li>
           <li>As definições ficam em <code>etc/server.ini</code> (criado a partir de <code>etc/server.default.ini</code>).</li>
         </ul>
         <ul lang="en">
           <li>An empty library is created in <code>db/books.sqlite3</code>.</li>
-          <li>To use a database you already have: <b>Settings → Databases → Choose file…</b></li>
+          <li>To use a database you already have: <b>Settings → Database management → Add a database that already exists</b></li>
           <li>Settings live in <code>etc/server.ini</code> (made from <code>etc/server.default.ini</code>).</li>
         </ul>
       </div>
@@ -312,12 +346,12 @@ python3 server.py</code></pre>
         <h3><i>🔄</i><span lang="pt">Actualizar</span><span lang="en">Updating</span></h3>
         <ul lang="pt">
           <li>Substitua os ficheiros da aplicação pelos novos.</li>
-          <li>Mantenha <code>db/</code>, <code>etc/server.ini</code>, <code>etc/databases.json</code> e <code>etc/state.json</code>: são os seus dados e definições.</li>
+          <li>Mantenha <code>db/</code>, <code>etc/server.ini</code>, <code>etc/databases.json</code>, <code>etc/state.json</code> e <code>etc/file_selector.json</code>: são os seus dados e definições.</li>
           <li>Reinicie o servidor.</li>
         </ul>
         <ul lang="en">
           <li>Replace the application files with the new ones.</li>
-          <li>Keep <code>db/</code>, <code>etc/server.ini</code>, <code>etc/databases.json</code> and <code>etc/state.json</code>: they are your data and settings.</li>
+          <li>Keep <code>db/</code>, <code>etc/server.ini</code>, <code>etc/databases.json</code>, <code>etc/state.json</code> and <code>etc/file_selector.json</code>: they are your data and settings.</li>
           <li>Restart the server.</li>
         </ul>
       </div>
@@ -332,12 +366,12 @@ python3 server.py</code></pre>
       <div class="card">
         <h3><i>⬇️</i><span lang="pt">Descarregar</span><span lang="en">Download</span></h3>
         <ol lang="pt">
-          <li>No GitHub, abra <b>Releases</b> e descarregue <code>Gabo-windows.zip</code>.</li>
+          <li>No GitHub, abra <b>Releases</b> e descarregue <code>Gabo-windows.zip</code>. Se ainda não houver nenhuma, use o <code>start.bat</code> ou construa a app, ao lado.</li>
           <li>Descomprima numa pasta à sua escolha, por exemplo <code>C:\Gabo</code>.</li>
           <li>Faça duplo clique em <code>Gabo.exe</code>. Se o SmartScreen avisar: <b>Mais informações → Executar mesmo assim</b>.</li>
         </ol>
         <ol lang="en">
-          <li>On GitHub, open <b>Releases</b> and download <code>Gabo-windows.zip</code>.</li>
+          <li>On GitHub, open <b>Releases</b> and download <code>Gabo-windows.zip</code>. If there is none yet, use <code>start.bat</code> or build the app, next to this.</li>
           <li>Unzip it into a folder of your choice, for example <code>C:\Gabo</code>.</li>
           <li>Double-click <code>Gabo.exe</code>. If SmartScreen warns: <b>More info → Run anyway</b>.</li>
         </ol>

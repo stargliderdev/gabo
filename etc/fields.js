@@ -83,7 +83,7 @@ window.APP_FIELDS = {
   grid: ["pu_id", "pu_title", "pu_author", "pu_type", "pu_status", "pu_local", "pu_year", "pu_publisher"],
 
   // Columns the user can show or hide with the "Columns" button (in display order)
-  gridAvailable: ["pu_id", "pu_title", "pu_author", "pu_type", "pu_status", "pu_serie", "pu_volume_serie",
+  gridAvailable: ["pu_id", "pu_title", "pu_author", "pu_type", "pu_tags", "pu_status", "pu_serie", "pu_volume_serie",
                   "pu_collection", "pu_volume_collection", "pu_volume", "pu_local", "pu_year",
                   "pu_edition", "pu_edition_date", "pu_publisher", "pu_language", "pu_cover",
                   "pu_condition", "pu_isbn", "pu_pages", "pu_price", "pu_modified"],

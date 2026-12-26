@@ -11,6 +11,7 @@ tmp/
 etc/server.ini
 etc/databases.json
 etc/state.json
+etc/file_selector.json
 *.bak
 
 # downloaded at the first start (sql.js and the fonts)

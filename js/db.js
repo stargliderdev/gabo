@@ -17,6 +17,7 @@ window.Store = (() => {
   const cfg = window.APP_CONFIG;
   let dbName = cfg.database;   // with the local server: the active database in etc/databases.json
   let alias = "";
+  let serverVersion = "";
   let folder = "db";
   let SQL = null;
   let db = null;
@@ -160,6 +161,7 @@ window.Store = (() => {
       mode = "server";
       if (info.name) dbName = info.name;
       alias = info.alias || "";
+      serverVersion = info.version || "";
       if (info.folder) folder = info.folder;
       const bytes = await serverLoad();
       if (!bytes) return { loaded: false, mode };
@@ -197,10 +199,11 @@ window.Store = (() => {
     });
   }
 
-  function save() {
+  // opts.backup: a backup of the file as it is now is made first, always
+  function save(opts = {}) {
     // save in sequence so two writes never overlap
     saving = saving.catch(() => {}).then(async () => {
-      if (mode === "server") await serverSave(db.export());
+      if (mode === "server") await serverSave(db.export(), { backup: opts.backup === true });
       else await persistBrowser(true);
       document.dispatchEvent(new CustomEvent("store:saved"));
     });
@@ -270,6 +273,7 @@ window.Store = (() => {
     get persistent() { return persistent; },
     get name() { return dbName; },
     get alias() { return alias; },
+    get serverVersion() { return serverVersion; },
     get folder() { return folder; },
     apiUrl,
     get ready() { return !!db; }

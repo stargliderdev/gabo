@@ -12,10 +12,9 @@ import base64
 import configparser
 import hmac
 import ftplib
-import io
-import secrets
 import sqlite3
 import subprocess
+import unicodedata
 import zipfile
 import html
 import re
@@ -30,6 +29,13 @@ import urllib.parse
 import urllib.request
 import webbrowser
 from datetime import datetime, timedelta
+from pathlib import Path
+
+import digital
+import exchange
+import places
+import to_pdf
+import trash
 
 # the application folder: next to server.py, or next to the executable of a packaged build
 # (Library.exe / Library), so the pages, etc/ and db/ always live beside the program
@@ -37,6 +43,19 @@ FROZEN = getattr(sys, "frozen", False)
 ROOT = os.path.dirname(os.path.abspath(sys.executable if FROZEN else __file__))
 if FROZEN and sys.platform == "darwin" and ".app/Contents/MacOS" in ROOT:
     ROOT = os.path.abspath(os.path.join(ROOT, "..", "..", ".."))   # Library.app: the folder holding it
+
+
+def read_version():
+    """The version in js/version.js, when the server starts."""
+    try:
+        with open(os.path.join(ROOT, "js", "version.js"), encoding="utf-8") as f:
+            return re.search(r'GABO_VERSION = "([\w.-]+)"', f.read()).group(1)
+    except (OSError, AttributeError):
+        return "?"
+
+
+VERSION = read_version()
+
 INI = os.path.join(ROOT, "etc", "server.ini")
 # a new installation: start from the shipped defaults (an update never overwrites the user's server.ini)
 if not os.path.exists(INI) and os.path.exists(os.path.join(ROOT, "etc", "server.default.ini")):
@@ -116,22 +135,16 @@ DBLIST_HELP = ("One entry per database. alias = the name shown in the app; folde
 ACTIVE = {"alias": "", "file": "", "folder": ""}
 
 
-HOME_PREFIX = re.compile(r"^(?:/Users/[^/]+|/home/[^/]+|[A-Za-z]:[\\/]+Users[\\/]+[^\\/]+)(?=[\\/]|$)")
 
 
 def resolve_folder(folder):
     """Folder from databases.json -> full path on this computer. "~" is the home folder, so a list
-    made on a Mac (/Users/me/...) also works on Windows (C:\\Users\\me\\...) and the other way round."""
+    made on a Mac (/Users/me/..., /Volumes/DISK/...) also works on Windows (C:\\Users\\me\\..., E:\\...) and the other way round."""
     raw = (folder or "").strip()
     folder = os.path.expanduser(raw) or "."
     full = os.path.normpath(folder if os.path.isabs(folder) else os.path.join(ROOT, folder))
-    if not os.path.exists(full):
-        m = HOME_PREFIX.match(raw)
-        if m:
-            other = os.path.normpath(os.path.expanduser("~") + raw[m.end():].replace("\\", "/"))
-            if os.path.exists(other):
-                return other
-    return full
+    other = raw if os.path.exists(full) else places.here(raw)        # another disk, or another home folder
+    return other if other != raw else full
 
 
 def load_databases():
@@ -141,7 +154,7 @@ def load_databases():
     else:
         # first run: list the database already in db/
         folder = cfg.get("database", "dir")
-        found = sorted(f for f in os.listdir(resolve_folder(folder)) if f.lower().endswith(EXTENSIONS)) \
+        found = sorted(f for f in os.listdir(resolve_folder(folder)) if f.lower().endswith(EXTENSIONS) and not f.startswith(".")) \
             if os.path.isdir(resolve_folder(folder)) else []
         data = {"databases": [{"alias": "Books", "folder": folder, "database": found[0] if found else "books.sqlite3"}]}
         save_databases(data)
@@ -278,7 +291,7 @@ def set_ini_active(alias):
 
 def activate(alias=None, save=True):
     """Make a database the active one (folders for covers, backups and imports follow it)."""
-    global DB_DIR, BACKUP_DIR, MANUAL_BACKUP_DIR, IMPORT_TMP
+    global DB_DIR, BACKUP_DIR, MANUAL_BACKUP_DIR
     dbs = load_databases()["databases"]
     if not dbs:
         raise ValueError("no databases in etc/databases.json")
@@ -291,7 +304,6 @@ def activate(alias=None, save=True):
     DB_DIR = folder
     BACKUP_DIR = backup_folder(e)
     MANUAL_BACKUP_DIR = os.path.join(BACKUP_DIR, "manual")
-    IMPORT_TMP = os.path.join(folder, ".import")
     ACTIVE.update({"alias": e.get("alias", ""), "file": file, "folder": folder})
     if save:
         set_ini_active(ACTIVE["alias"])
@@ -339,9 +351,14 @@ def library_tables(path):
         c.close()
 
 
-def init_structure(path):
+LAST_USED = ("LAST_STATUS", "LAST_LANGUAGE", "LAST_BINDING", "LAST_PUB_TYPE")      # what a new book starts with
+
+
+def init_structure(path, lists=None):
     """Create the Library tables, indexes and triggers in a file (new, empty, or an SQLite file
-    without them). Existing tables are left alone. The short lists are copied from the open database."""
+    without them). Existing tables are left alone. The short lists: None = the usual ones and those of the open
+    database; for a new file also "copy" = exactly those of the open database, or "empty" = none (only the small
+    words of the titles stay: they are for the capital letters)."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(SCHEMA, encoding="utf-8") as f:
         script = f.read()
@@ -349,6 +366,14 @@ def init_structure(path):
     try:
         c.executescript(script)
         src = ACTIVE.get("file")
+        if lists == "empty" or (lists == "copy" and src and os.path.exists(src)):
+            for table in SHORT_LISTS:
+                if table != "words":
+                    c.execute(f"DELETE FROM {table}")
+            c.execute(f"DELETE FROM params WHERE param_key IN ({','.join('?' * len(LAST_USED))})", LAST_USED)
+            c.commit()
+        if lists == "empty":
+            return
         if src and os.path.exists(src) and os.path.abspath(src) != os.path.abspath(path):
             c.execute("ATTACH DATABASE ? AS src", (src,))
             have = {r[0] for r in c.execute("SELECT name FROM src.sqlite_master WHERE type='table'")}
@@ -356,6 +381,9 @@ def init_structure(path):
                 if table in have:
                     c.execute(f"INSERT OR IGNORE INTO main.{table} ({col}) "
                               f"SELECT {col} FROM src.{table} WHERE {col} <> '' AND {col} NOT IN (SELECT {col} FROM main.{table})")
+            if lists == "copy" and "params" in have:
+                c.execute("INSERT INTO main.params (param_key, param_data) SELECT param_key, param_data FROM src.params "
+                          f"WHERE param_key IN ({','.join('?' * len(LAST_USED))}) GROUP BY param_key", LAST_USED)
             c.commit()
             c.execute("DETACH DATABASE src")
         c.commit()
@@ -401,32 +429,545 @@ def create_database(path):
     init_structure(path)
 
 
-def browse_folder(folder=None):
-    """Folders and database files in a folder of this computer, for the file browser in Settings."""
-    folder = os.path.expanduser(folder or os.path.dirname(ACTIVE.get("file") or "") or ROOT)
-    folder = os.path.abspath(folder if os.path.isabs(folder) else os.path.join(ROOT, folder))
-    while not os.path.isdir(folder) and os.path.dirname(folder) != folder:
-        folder = os.path.dirname(folder)
-    entries = []
+# ---------- file selector (js/file_selector.js): the folders of this computer ----------
+
+SELECTOR = os.path.join(ROOT, "etc", "file_selector.json")     # favourites and the filters used before
+SELECTOR_HISTORY = 15
+
+
+class SelectorError(ValueError):
+    """A message for the page: the text (translated there) and the values of its {words}."""
+
+    def __init__(self, text, **values):
+        super().__init__(text)
+        self.values = values
+
+
+def selector_store():
     try:
-        names = os.listdir(folder)
-    except OSError as e:
-        raise ValueError(f"cannot open {folder}: {e.strerror}")
-    for n in names:
-        if n.startswith("."):
-            continue
-        p = os.path.join(folder, n)
+        with open(SELECTOR, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        data = {}
+    data = data if isinstance(data, dict) else {}
+    return {k: [v for v in data.get(k) or [] if isinstance(v, str)] if isinstance(data.get(k), list) else []
+            for k in ("favourites", "filters")}
+
+
+def selector_keep(what, change):
+    """Change one of the lists: change(list) -> the new list."""
+    with state_lock:
+        data = selector_store()
+        data[what] = change(data[what])
+        with open(SELECTOR + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+        os.replace(SELECTOR + ".tmp", SELECTOR)
+    return data[what]
+
+
+def user_folders():
+    """[(kind, path)] of the desktop, documents and downloads folders, wherever the system has them
+    (e.g. inside OneDrive on Windows)."""
+    home = os.path.expanduser("~")
+    found = {k: os.path.join(home, n) for k, n in (("desktop", "Desktop"), ("documents", "Documents"), ("downloads", "Downloads"))}
+    try:
+        if sys.platform == "win32":
+            import winreg
+            names = {"desktop": "Desktop", "documents": "Personal", "downloads": "{374DE290-123F-4565-9164-39C4925E467B}"}
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                                r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders") as key:
+                for kind, name in names.items():
+                    try:
+                        found[kind] = os.path.expandvars(winreg.QueryValueEx(key, name)[0])
+                    except OSError:
+                        pass
+        elif sys.platform != "darwin":
+            with open(os.path.join(home, ".config", "user-dirs.dirs"), encoding="utf-8") as f:
+                for m in re.finditer(r'^XDG_(DESKTOP|DOCUMENTS|DOWNLOAD)_DIR="(.*)"', f.read(), re.M):
+                    kind = {"DESKTOP": "desktop", "DOCUMENTS": "documents", "DOWNLOAD": "downloads"}[m.group(1)]
+                    found[kind] = m.group(2).replace("$HOME", home)
+    except (OSError, UnicodeError):
+        pass
+    return [(k, os.path.normpath(p)) for k, p in found.items() if os.path.normpath(p) != os.path.normpath(home) and os.path.isdir(p)]
+
+
+def drives():
+    """[(name, path)] of the disks of this computer (they are not opened: a dead network drive is slow)."""
+    def inside(folder):
         try:
-            if os.path.isdir(p):
-                entries.append({"name": n, "type": "dir"})
-            elif n.lower().endswith(EXTENSIONS):
-                entries.append({"name": n, "type": "file", "size": os.path.getsize(p)})
+            return [(n, os.path.join(folder, n)) for n in sorted(os.listdir(folder), key=str.lower) if not n.startswith(".")]
         except OSError:
+            return []
+    if sys.platform == "darwin":
+        return inside("/Volumes")
+    if sys.platform == "win32":
+        import ctypes
+        mask = ctypes.windll.kernel32.GetLogicalDrives()
+        return [(f"{chr(65 + i)}:\\",) * 2 for i in range(26) if mask >> i & 1]
+    return [("/", "/")] + inside("/media") + inside("/mnt")
+
+
+def selector_places():
+    out = [("favourite", os.path.basename(p.rstrip("\\/")) or p, p) for p in selector_store()["favourites"]]
+    out += [("app", os.path.basename(ROOT), ROOT), ("home", "", os.path.expanduser("~"))]
+    out += [(kind, os.path.basename(p), p) for kind, p in user_folders()]
+    out += [("drive", name, p) for name, p in drives()]
+    return [{"kind": k, "name": n, "path": p} for k, n, p in out]
+
+
+def selector_folder(text, base=None, start=False):
+    """The folder to show. start: the nearest one that exists (relative to the application folder);
+    otherwise what was typed or clicked, which must exist (relative to the open folder, base)."""
+    text = str(text or "").strip()
+    if start:
+        path = resolve_folder(text) if text else os.path.dirname(ACTIVE.get("file") or "") or ROOT
+        while not os.path.isdir(path) and os.path.dirname(path) != path:
+            path = os.path.dirname(path)
+        return path
+    if len(text) > 1 and text[0] == text[-1] and text[0] in "\"'":
+        text = text[1:-1].strip()
+    if re.match(r"smb://", text, re.I):
+        raise SelectorError("Network shares: connect the share on this computer first, then choose it under the drives. "
+                            "On Windows, type \\\\server\\share.")
+    if re.fullmatch(r"[A-Za-z]:", text) and sys.platform == "win32":
+        text += "\\"
+    path = os.path.normpath(os.path.join(base or ROOT, os.path.expanduser(text)))
+    if os.path.isfile(path):
+        path = os.path.dirname(path)
+    if not os.path.isdir(path):
+        raise SelectorError("There is no folder:\n{path}", path=path)
+    return path
+
+
+def selector_name(name):
+    name = str(name or "").strip()
+    if not name or name in (".", "..") or re.search(r'[/\\:*?"<>|\x00-\x1f]', name):
+        raise SelectorError('The name can\'t be empty or contain / \\ : * ? " < > |')
+    return name
+
+
+def list_folder(folder, kinds):
+    """({name, dir, size, mtime}, problem) of what is in a folder; hidden ones are left out.
+    kinds: only files with these endings (None = all)."""
+    entries, problem = [], None
+    try:
+        with os.scandir(folder) as found:
+            for e in found:
+                if e.name.startswith("."):
+                    continue
+                try:
+                    is_dir = e.is_dir()
+                    if not is_dir and (not e.is_file() or (kinds and not e.name.lower().endswith(kinds))):
+                        continue
+                    st = e.stat()
+                except OSError:
+                    continue            # a broken link, or no permission
+                entries.append({"name": e.name, "dir": is_dir, "size": None if is_dir else st.st_size, "mtime": st.st_mtime})
+    except OSError as e:
+        problem = {"text": e.strerror or str(e), "mac": sys.platform == "darwin" and isinstance(e, PermissionError)}
+    return entries, problem
+
+
+def same_name(path):
+    """A path to compare with others: no links, and one form for the capitals and accents."""
+    return unicodedata.normalize("NFC", os.path.realpath(path)).casefold()
+
+
+def is_inside(path, folder):
+    """Both from same_name. A folder is inside itself."""
+    return path == folder or path.startswith(folder.rstrip("\\/") + os.sep)
+
+
+def kept_paths():
+    """What the file selector never deletes, nor a folder that has it inside: {path: why}."""
+    out = {same_name(p): "This is a folder of the system or of your account." for p in
+           [os.path.expanduser("~"), sys.prefix, *(p for _kind, p in user_folders()), *(p for _name, p in drives())]}
+    out[same_name(ROOT)] = "Gabo itself is here."
+    for e in load_databases()["databases"]:
+        try:
+            folder, file = entry_paths(e)
+            own = [file, os.path.join(folder, "covers"), backup_folder(e)]
+            copies = str((e.get("files") or {}).get("folder") or "")
+            if copies and not digital.shares.is_smb(copies):
+                own.append(resolve_folder(copies))
+        except (ValueError, OSError, KeyError):
             continue
-    entries.sort(key=lambda e: (e["type"] != "dir", e["name"].lower()))
-    parent = os.path.dirname(folder)
-    return {"dir": folder, "parent": parent if parent != folder else None, "sep": os.sep,
-            "home": os.path.expanduser("~"), "app": ROOT, "entries": entries}
+        out.update({same_name(p): "A database of Gabo, its covers, backups or digital books are here." for p in own})
+    return out
+
+
+def chosen_items(req):
+    """The files and folders chosen to be deleted, checked: full paths."""
+    folder = os.path.realpath(selector_folder(req.get("dir")))
+    names = req.get("names")
+    if not isinstance(names, list) or not names:
+        raise ValueError("nothing chosen")
+    kept, app, out = kept_paths(), same_name(ROOT), []
+    for name in names:
+        if not isinstance(name, str) or not name or name in (".", "..") or "\0" in name or os.path.basename(name) != name:
+            raise ValueError("invalid name")
+        path = os.path.join(folder, name)
+        if not os.path.lexists(path):
+            raise SelectorError("It is not there any more:\n{path}", path=path)
+        # the link itself, not what it points to
+        here = unicodedata.normalize("NFC", path).casefold()
+        why = next((w for p, w in kept.items() if is_inside(p, here)), None)
+        if not why and (os.path.dirname(folder) == folder or os.path.ismount(path)):
+            why = "This is a folder of the system or of your account."
+        if not why and is_inside(here, app) and not any(
+                here != p and is_inside(here, p) for p in (same_name(os.path.join(ROOT, n)) for n in ("db", "tmp"))):
+            why = "Gabo itself is here."
+        if why:
+            raise SelectorError(why + "\n{path}", path=path)
+        out.append(path)
+    return out
+
+
+def books_using(paths):
+    """How many digital books of the collections have their file in these paths."""
+    wanted, n = [unicodedata.normalize("NFC", p).casefold() for p in paths], 0
+    for e in load_databases()["databases"]:
+        try:
+            file = entry_paths(e)[1]
+            if not os.path.isfile(file):
+                continue
+            s = e.get("files") or {}
+            copies = str(s.get("folder") or "")
+            root = resolve_folder(copies) if copies and digital.copies_target(s) != "ftp" and not digital.shares.is_smb(copies) else ""
+            c = sqlite3.connect(Path(file).as_uri() + "?mode=ro", uri=True)
+            try:
+                rows = c.execute("SELECT file_source, COALESCE(file_stored, '') FROM files WHERE file_approved=1").fetchall()
+            finally:
+                c.close()
+        except (sqlite3.Error, ValueError, OSError, KeyError):
+            continue                        # no digital books in this one
+        seen = {}
+        for source, stored in rows:
+            if stored and not root:
+                continue
+            folder, name = os.path.split(os.path.join(root, stored) if stored else places.here(source))
+            if folder not in seen:
+                seen[folder] = same_name(folder)
+            path = os.path.join(seen[folder], unicodedata.normalize("NFC", name).casefold())
+            n += any(is_inside(path, w) for w in wanted)
+    return n
+
+
+def file_selector(req, local=False):
+    action = req.get("action")
+    if action in ("delete-check", "delete"):
+        if not local:                       # anyone on the network can open this page
+            raise SelectorError("Files can only be deleted on the computer where Gabo is running.")
+        paths = chosen_items(req)
+        if action == "delete-check":
+            files, folders, size, complete = trash.count(paths)
+            return {"files": files, "folders": folders, "size": size, "complete": complete, "books": books_using(paths)}
+        failed, gone = [], []
+        for path in paths:
+            try:
+                trash.to_trash(path, bool(digital.shares.address_of(os.path.dirname(path))))
+                gone.append(path)
+                print(f"  to the Trash: {show_path(path)}")
+            except OSError as e:
+                failed.append({"name": os.path.basename(path), "error": e.strerror or str(e)})
+        if any(f in gone for f in selector_store()["favourites"]):
+            selector_keep("favourites", lambda kept: [f for f in kept if f not in gone])
+        return {"deleted": len(gone), "failed": failed}
+    if action == "list":
+        folder = selector_folder(req.get("dir"), req.get("base"), bool(req.get("start")))
+        kinds = {"all": None, "digital": digital.EXTENSIONS, "data": (".zip", exchange.HEAD, exchange.OLD_DATABASE)}.get(req.get("files"), EXTENSIONS)
+        entries, problem = list_folder(folder, kinds)
+        parent = os.path.dirname(folder)
+        return {"dir": folder, "parent": parent if parent != folder else None, "sep": os.sep, "entries": entries,
+                "problem": problem, "places": selector_places(), "filters": selector_store()["filters"], "canDelete": local}
+    if action == "favourite":
+        folder = str(req.get("dir") or "")
+        if not os.path.isabs(folder):
+            raise ValueError("a full path is needed")
+        selector_keep("favourites", lambda kept: [f for f in kept if f != folder] + ([folder] if req.get("on") else []))
+        return {"places": selector_places()}
+    if action == "filter":
+        text = str(req.get("text") or "").strip()[:200]
+        return {"filters": selector_keep("filters", lambda kept: ([text] if text else []) + [f for f in kept if f != text][:SELECTOR_HISTORY - 1])}
+    if action == "mkdir":
+        path = os.path.join(selector_folder(req.get("dir")), selector_name(req.get("name")))
+        try:
+            os.mkdir(path)
+        except OSError as e:
+            raise SelectorError("The folder could not be made:\n{error}", error=e.strerror or str(e))
+        return {"path": path}
+    if action == "check":           # a folder that is still there, or with name: where a new database file goes
+        folder = selector_folder(req.get("dir"))
+        if "name" not in req:
+            return {"path": folder}
+        name = selector_name(req["name"])
+        path = os.path.join(folder, name if name.lower().endswith(EXTENSIONS) else name + ".sqlite3")
+        if os.path.isdir(path):
+            raise SelectorError("There is a folder with this name:\n{path}", path=path)
+        return {"path": path, "exists": os.path.exists(path)}
+    raise ValueError("unknown action")
+
+
+# ---------- digital books, magazines and documents (digital.html, digital.py) ----------
+#   "files" entry of a database in databases.json: where the copies go and how they are named
+#   {"target": "folder" | "ftp" | "keep" (no copies: the files stay where they are), "folder": "~/Books" or "smb://server/Share/Books",
+#    "ftp": {host, port, user, password, dir, tls, trust}, "pattern": "{type}/{author}/{title}"}
+# The records (table files) are in the database and are written by the page, as everything else there.
+
+DIGITAL_FTP = ("host", "port", "user", "password", "dir", "tls", "trust")
+DIGITAL_COVERS = os.path.join(ROOT, "tmp", "digital")
+digital_covers = digital.Covers(DIGITAL_COVERS)
+
+
+def digital_settings():
+    return active_entry().get("files") or {}
+
+
+def digital_info():
+    """The settings, for the page: never the password."""
+    s = digital_settings()
+    ftp = s.get("ftp") or {}
+    return {"target": s.get("target") or "folder", "folder": s.get("folder") or "", "copies": digital.copies_target(s) or "",
+            "root": resolve_folder(s["folder"]) if s.get("folder") else "",         # the folder's full path on this computer
+            "ready": s.get("target") == "keep" or bool(s.get("folder") if s.get("target") != "ftp" else ftp.get("host")),
+            "ftp": {k: ftp.get(k, "") for k in DIGITAL_FTP if k != "password"}, "hasPassword": bool(ftp.get("password")),
+            "pattern": s.get("pattern") or digital.DEFAULT_PATTERN, "custom": s.get("custom") or "",
+            "extensions": [e[1:] for e in digital.EXTENSIONS]}
+
+
+def digital_form(req):
+    """The settings typed in the page (an empty password = the one already saved for that server and user)."""
+    old = digital_settings()
+    names = {k: " ".join(str(req.get(k) or "").split())[:300] for k in ("pattern", "custom")}
+    names["pattern"] = names["pattern"] or digital.DEFAULT_PATTERN
+    if req.get("target") == "keep":         # the place of the copies made before is remembered, to open them
+        return {**old, "target": "keep", "copies": digital.copies_target(old), **names}
+    folder = str(req.get("folder") or "").strip()
+    if folder and not digital.shares.is_smb(folder):
+        full = resolve_folder(folder)
+        # a folder of a connected network share (macOS): its address, so that it is connected again by itself
+        folder = digital.shares.address_of(full) or stored_folder(full)
+    elif folder:
+        folder = str(digital.shares.Share.parse(folder))
+    s = {"target": "ftp" if req.get("target") == "ftp" else "folder", "folder": folder, **names}
+    f = req.get("ftp") or {}
+    if str(f.get("host") or "").strip():
+        s["ftp"] = {k: str(f.get(k, "") if k == "password" else str(f.get(k, "")).strip()) for k in DIGITAL_FTP}
+        s["ftp"]["host"] = re.sub(r"^ftps?://", "", s["ftp"]["host"], flags=re.I).strip("/").lower()
+        if s["ftp"]["port"] and not (s["ftp"]["port"].isdigit() and 0 < int(s["ftp"]["port"]) < 65536):
+            raise ValueError("the port must be a number between 1 and 65535")
+        was = old.get("ftp") or {}
+        if not s["ftp"]["password"] and all(s["ftp"][k] == was.get(k, "") for k in ("host", "port", "user")):
+            s["ftp"]["password"] = was.get("password", "")
+    if s["target"] == "ftp" and "ftp" not in s:
+        raise ValueError("the FTP server is missing")
+    if s["target"] == "folder" and not s["folder"]:
+        raise ValueError("the folder is missing")
+    return s
+
+
+def digital_row(file_id):
+    """An approved file, from the database: paths are never taken from the browser."""
+    c = sqlite3.connect(Path(ACTIVE["file"]).as_uri() + "?mode=ro", uri=True)
+    try:
+        row = c.execute("SELECT file_source, COALESCE(file_stored, ''), file_hash FROM files WHERE file_id=? AND file_approved=1",
+                        (int(file_id),)).fetchone()
+    finally:
+        c.close()
+    if not row:
+        raise ValueError("not found")
+    return row
+
+
+def digital_original(file_id):
+    """The original of an approved file that was not copied."""
+    source, stored, _digest = digital_row(file_id)
+    if stored:
+        raise ValueError("not found")
+    return digital.original(source)
+
+
+def open_in_app(path):
+    """Open a digital file with the program this computer has for that kind of file."""
+    path = os.path.abspath(str(path))
+    if not digital.accepted(os.path.basename(path)):        # books and documents, never a program
+        raise digital.Message("This kind of file is not accepted:\n{path}", path=path)
+    if not os.path.isfile(path):
+        raise digital.Message("It is not there any more:\n{path}", path=path)
+    if os.name == "nt":
+        os.startfile(path)
+        return
+    try:
+        r = subprocess.run(["open" if sys.platform == "darwin" else "xdg-open", path], capture_output=True, text=True, timeout=30)
+        why = r.stderr.strip() or "?" if r.returncode else ""
+    except subprocess.TimeoutExpired:       # the program is starting
+        why = ""
+    except OSError as e:
+        why = str(e)
+    if why:
+        raise digital.Message("The computer could not open the file:\n{path}\n\n{why}", path=path, why=why)
+
+
+def digital_root():
+    return digital.open_root(digital_settings(), resolve_folder)
+
+
+def files_folder():
+    """The files folder of the active database. When none was chosen in Settings, files/ next to the database."""
+    with lock:
+        s = digital_settings()
+        if not (s.get("folder") if digital.copies_target(s) == "folder" else digital.copies_target(s)):
+            folder = os.path.join(DB_DIR, "files")
+            os.makedirs(folder, exist_ok=True)
+            data = load_databases()
+            e = next(d for d in data["databases"] if d.get("alias") == ACTIVE["alias"])
+            made = {"folder": stored_folder(folder), "copies": "folder"} if s.get("target") == "keep" else {"target": "folder", "folder": stored_folder(folder)}
+            e["files"] = {"pattern": "{author}/{title}", **s, **made}
+            save_databases(data)
+    return digital_root()
+
+
+def exchange_request(action, req):
+    """Export Data and Import Data (exchange.py)."""
+    token = req.get("token")
+    if action == "export-start":
+        return exchange.export_start(req.get("dir"), str(req.get("name") or ""), ACTIVE["file"], req.get("ids"), os.path.join(DB_DIR, "covers"), ACTIVE["alias"])
+    if action == "export-file":
+        source, stored, digest = digital_row(req.get("id"))
+        return exchange.export_file(token, req.get("id"), digital.for_reading(digital_root(), stored, digest) if stored else source)
+    if action == "export-finish":
+        made = exchange.export_finish(token)
+        print(f"  export: {show_path(os.path.join(made['folder'], made['file']))}")
+        return made
+    if action == "import-look":
+        return {"ours": any(os.path.isfile(os.path.join(str(req.get("dir") or ""), h)) for h in (exchange.HEAD, exchange.OLD_DATABASE))}
+    if action == "import-open":
+        return exchange.import_open(req.get("path"))
+    if action == "import-folder":
+        root = files_folder()
+        if digital.is_local(root):
+            root.mkdir(parents=True, exist_ok=True)
+        return digital_info()
+    if action == "import-file":
+        return exchange.import_file(token, req.get("n"), digital_root(), req.get("place"))
+    if action == "import-covers":
+        return exchange.import_covers(token, req.get("where"), cover_path)
+    if action in ("export-cancel", "import-close"):
+        return exchange.close(token, bool(req.get("undo")))
+    raise ValueError("unknown action")
+
+
+def save_patterns(req):
+    """The models of Save ePubs that the user added, and the one used at the start (etc/state.json: for all the databases)."""
+    with state_lock:
+        st = load_state()
+        if isinstance(req.get("list"), list):
+            good = [p for p in req["list"] if isinstance(p, str) and 0 < len(p) <= 300]
+            st["savePatterns"] = {"list": list(dict.fromkeys(good))[:100], "default": str(req.get("default") or "")[:300]}
+            with open(STATE + ".tmp", "w", encoding="utf-8") as f:
+                json.dump(st, f, ensure_ascii=False, indent=1)
+            os.replace(STATE + ".tmp", STATE)
+    return {"list": [], "default": "", **st.get("savePatterns", {})}
+
+
+def save_file(req):
+    """Save ePubs: a copy of one digital file, or a PDF made from it, in the folder the user chose. The same file already
+    there is not copied again."""
+    folder = Path(str(req.get("dir") or ""))
+    if not folder.is_absolute() or not folder.is_dir():
+        raise digital.Message("There is no folder:\n{path}", path=str(folder))
+    source, stored, digest = digital_row(req.get("id"))
+    source = digital.original(str(digital.for_reading(digital_root(), stored, digest) if stored else source))
+    if req.get("pdf"):
+        with to_pdf.converted(source, cfg.get("pdf", "python", fallback="").strip(), req["pdf"]) as pdf:
+            return save_copy(folder, pdf, req.get("place"))
+    return save_copy(folder, source, req.get("place"))
+
+
+def save_copy(folder, source, place):
+    digest, size = digital.storage.file_hash(source), os.path.getsize(source)
+    parts = digital.clean_place(place)
+    name, ext, n = parts.pop(), os.path.splitext(source)[1].lower(), 2
+    there = folder.joinpath(*parts, name + ext)
+    while there.is_file():
+        if there.stat().st_size == size and digital.storage.file_hash(there) == digest:
+            return {"same": True}
+        there, n = there.with_name(f"{name} ({n}){ext}"), n + 1
+    made = digital.copy_in(folder, source, digest, place)
+    digital.copies.pop(made["token"], None)              # it is the user's now: nothing to undo
+    return {"same": False}
+
+
+def digital_request(req, local=False):
+    action = req.get("action")
+    if str(action).startswith(("export-", "import-")):
+        return exchange_request(action, req)
+    if action == "info":
+        return digital_info()
+    if action == "where":                                    # a book's own file, as it is on this computer
+        source, stored, _digest = digital_row(req.get("id"))
+        return {"path": "" if stored else places.here(source)}
+    if action == "pdf-check":
+        return {"python": to_pdf.python(cfg.get("pdf", "python", fallback="").strip())}
+    if action == "save-patterns":
+        return save_patterns(req)
+    if action == "save-file":
+        return save_file(req)
+    if action in ("test", "save"):
+        s = digital_form(req)
+        root = "" if s["target"] == "keep" else digital.check_root(s, resolve_folder)
+        if action == "save":
+            data = load_databases()
+            e = next((d for d in data["databases"] if d.get("alias") == ACTIVE["alias"]), None)
+            if e is None:
+                raise ValueError("the active database is not in the list")
+            e["files"] = s
+            save_databases(data)
+        return {**digital_info(), "where": str(root)}
+    if action == "find":
+        s, skip = digital_settings(), None
+        if digital.copies_target(s) == "folder" and s.get("folder"):
+            if digital.shares.is_smb(s["folder"]):
+                skip = str(digital.shares.Share.parse(s["folder"]).local())
+            else:
+                skip = resolve_folder(s["folder"])
+        files, others = digital.find_files(req.get("paths") or [], req.get("deep", True) is not False, skip)
+        return {"files": files, "others": others}
+    if action == "read":
+        return digital.read_file(req.get("path"))
+    if action == "hash":                # the whole content: to compare with a file read before 24-12-2026
+        return {"hash": digital.storage.file_hash(digital.original(req.get("path")))}
+    if action == "copy":
+        return digital.copy_in(digital_root(), req.get("path"), str(req.get("hash") or ""), req.get("place"))
+    if action == "keep":
+        # the files stay where they are: only a look that they are there, with the same size (not read again)
+        bad = []
+        for n, f in enumerate(req.get("files") or []):
+            try:
+                if os.path.getsize(digital.original(f.get("path"))) != f.get("size"):
+                    raise digital.Message("The file changed since it was read. Take it out of the buffer and add it again.")
+            except (ValueError, OSError) as e:
+                bad.append({"n": n, "error": str(e), "vars": getattr(e, "values", {})})
+        return {"bad": bad}
+    if action == "covers":
+        if req.get("items"):
+            digital_covers.add([(digital.package_cover(i.get("cover")) or digital.original(i.get("path")), cover_path(i.get("id"))) for i in req["items"]
+                                if os.path.isfile(str(i.get("path") or "")) and digital.accepted(os.path.basename(i["path"]))])
+        return {"left": digital_covers.left()}
+    if action == "open":
+        if not local:                       # the page is on another computer: it gets the file instead
+            return {"opened": False}
+        source, stored, digest = digital_row(req.get("id"))
+        open_in_app(digital.for_reading(digital_root(), stored, digest) if stored else digital.original(source))
+        return {"opened": True}
+    if action == "rename":
+        return {"stored": digital.rename(digital_root(), req.get("stored"), req.get("place"))}
+    if action == "undo":
+        digital.undo(req.get("token"))
+        return {"ok": True}
+    if action == "remove":
+        return {"removed": digital.remove(digital_root(), req.get("stored"), str(req.get("hash") or ""))}
+    raise ValueError("unknown action")
 
 
 # ---------- translations: etc/lang/<code>.js ----------
@@ -517,6 +1058,46 @@ def stored_folder(folder):
     return "~/" + rel if rel is not None else folder.replace(os.sep, "/")
 
 
+def new_database(req, dbs):
+    """The wizard of Settings: <parent>/<name>/ with <name>.sqlite3, covers/ and backups/. With "check", only looks
+    if that can be done. Nothing that exists is ever used or changed. Returns (what is made, entry for the list)."""
+    alias = " ".join(str(req.get("alias") or "").split())
+    if not alias or len(alias) > 60:
+        raise SelectorError("Give the database a name (up to 60 letters).")
+    if any(str(d.get("alias") or "").casefold() == alias.casefold() for d in dbs):
+        raise SelectorError('There is already a database called "{v}".', v=alias)
+    name = str(req.get("name") or "")
+    if not re.fullmatch(r"[a-z0-9]+(?:_[a-z0-9]+)*", name) or len(name) > 60 or digital.RESERVED.match(name):
+        raise SelectorError("The file name can only have small letters without accents, numbers and _ between them.")
+    parent = str(req.get("parent") or "").strip() or resolve_folder(cfg.get("database", "dir"))
+    parent = os.path.normpath(os.path.join(ROOT, os.path.expanduser(parent)))
+    if req.get("parent") and not os.path.isdir(parent):
+        raise SelectorError("There is no folder:\n{path}", path=parent)
+    folder = os.path.join(parent, name)
+    made = {"alias": alias, "name": name, "parent": parent, "folder": folder, "file": os.path.join(folder, name + ".sqlite3"),
+            "subfolders": ["covers", "backups"]}
+    if req.get("check") == "name":          # the place comes in a later step
+        return made, None
+    if os.path.lexists(folder):
+        raise SelectorError("There is already something with this name there. Choose another name or place:\n{path}", path=folder)
+    if os.path.isdir(parent) and not os.access(parent, os.W_OK):
+        raise SelectorError("Gabo can't write in this folder:\n{path}", path=parent)
+    if not req.get("check"):
+        try:
+            os.makedirs(parent, exist_ok=True)
+            os.mkdir(folder)                # fails if it appeared meanwhile, so what is undone below is ours
+        except OSError as e:
+            raise SelectorError("The folder could not be made:\n{error}", error=e.strerror or str(e))
+        try:
+            for sub in made["subfolders"]:
+                os.mkdir(os.path.join(folder, sub))
+            init_structure(made["file"], "empty" if req.get("lists") == "empty" else "copy")
+        except Exception:
+            shutil.rmtree(folder, ignore_errors=True)
+            raise
+    return made, {"alias": alias, "folder": stored_folder(folder), "database": name + ".sqlite3"}
+
+
 def manage_databases(req):
     action = req.get("action")
     data = load_databases()
@@ -529,8 +1110,17 @@ def manage_databases(req):
         return {"ok": True, "active": ACTIVE["alias"]}
     if action == "pick":
         return {"path": pick_file(req.get("mode", "open"), os.path.dirname(ACTIVE.get("file") or ""))}
-    if action == "browse":
-        return browse_folder(req.get("dir"))
+    if action == "new":
+        with lock:
+            made, entry = new_database(req, dbs)
+            if not req.get("check"):
+                try:
+                    save_databases({**data, "databases": dbs + [entry]})
+                except Exception:
+                    shutil.rmtree(made["folder"], ignore_errors=True)
+                    raise
+                print(f"  new database: {show_path(made['file'])}")
+        return made
     if action == "attach":
         # an existing file, a new file, or an SQLite file without the Library tables
         path = os.path.abspath(os.path.expanduser((req.get("path") or "").strip()))
@@ -669,6 +1259,13 @@ def backup(path, force=False):
         threading.Thread(target=send, daemon=True).start()
 
 
+# The only files of the application folder that the server hands out: the pages and what they load.
+# Everything else is refused (etc/server.ini and etc/databases.json have passwords; db/ has the library,
+# which the pages get through /api). A new kind of file for the pages must be added here.
+PUBLIC_FILES = re.compile(r"/|/[\w-]+\.html|/(?:css|js|img)/(?:[\w-]+/)*[\w-][\w.-]*\.(?:css|js|json|wasm|woff2?|png|jpe?g|svg|ico|gif|webp)"
+                          r"|/etc/(?:config|fields)\.js|/etc/lang/[\w-]+\.js", re.ASCII)
+
+
 class Handler(http.server.SimpleHTTPRequestHandler):
     extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map,
                       ".wasm": "application/wasm", ".js": "text/javascript", ".sqlite3": "application/octet-stream"}
@@ -701,6 +1298,18 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.wfile.write(body)
         return False
 
+    def send_head(self):
+        """Files for GET and HEAD: only the public ones."""
+        if not PUBLIC_FILES.fullmatch(urllib.parse.unquote(urllib.parse.urlsplit(self.path).path)):
+            self.send_error(404, "File not found")
+            return None
+        return super().send_head()
+
+    def same_computer(self):
+        """Is the browser on the computer that runs the server?"""
+        who = self.client_address[0]
+        return who.startswith("127.") or who == "::1" or who == self.connection.getsockname()[0]
+
     def log_message(self, fmt, *args):
         if not self.path.startswith("/api/info"):
             sys.stderr.write("  %s\n" % (fmt % args))
@@ -727,6 +1336,31 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
         with open(path, "rb") as f:
             shutil.copyfileobj(f, self.wfile)
+
+    def send_cover(self, data):
+        if not data:
+            return self.send_json(404, {"error": "no cover"})
+        kind = "image/png" if data.startswith(b"\x89PNG") else "image/gif" if data.startswith(b"GIF8") else \
+            "image/webp" if data.startswith(b"RIFF") else "image/jpeg"
+        self.send_response(200)
+        self.send_header("Content-Type", kind)
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def send_digital(self, local, name):
+        """A digital book: PDF and text open in the browser, the others are downloaded."""
+        ext = os.path.splitext(name)[1].lower()
+        with open(local, "rb") as f:
+            self.send_response(200)
+            self.send_header("Content-Type", digital.TYPES[ext])
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Disposition", ("inline" if ext in (".pdf", ".txt") else "attachment")
+                             + "; filename*=UTF-8''" + urllib.parse.quote(name, safe=""))
+            self.send_header("Content-Length", str(os.fstat(f.fileno()).st_size))
+            self.end_headers()
+            shutil.copyfileobj(f, self.wfile, 256 * 1024)
 
     def safely(self, handler):
         try:
@@ -795,6 +1429,21 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return
         if path == "/api/lastfilter":
             return self.send_json(200, {"filter": last_filter(ACTIVE["file"])})
+        if path in ("/api/digital/cover", "/api/digital/file"):
+            qs = {k: v[0] for k, v in urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).items()}
+            try:
+                if path == "/api/digital/cover":
+                    return self.send_cover(digital.cover_of(qs.get("path"), DIGITAL_COVERS))
+                if qs.get("id"):
+                    local = digital_original(qs["id"])
+                    return self.send_digital(local, os.path.basename(local))
+                local = digital.for_reading(digital_root(), qs.get("stored"), qs.get("hash"))
+                return self.send_digital(local, qs["stored"].rsplit("/", 1)[-1])
+            except (ValueError, OSError, sqlite3.Error) as e:
+                text = str(e)
+                for k, v in getattr(e, "values", {}).items():
+                    text = text.replace("{" + k + "}", str(v))
+                return self.send_json(404, {"error": text, "text": str(e), "vars": getattr(e, "values", {})})
         if path == "/api/backup/status":
             return self.send_json(200, {"pending": backup_pending(ACTIVE["file"]), "target": backup_target()})
         if path == "/api/backup/info":
@@ -814,7 +1463,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             except ValueError as e:
                 return self.send_json(400, {"error": str(e)})
             return self.send_json(200, {
-                "server": True, "alias": ACTIVE["alias"], "name": os.path.basename(p), "exists": os.path.exists(p),
+                "server": True, "version": VERSION, "alias": ACTIVE["alias"], "name": os.path.basename(p), "exists": os.path.exists(p),
                 "folder": show_path(ACTIVE["folder"]),
                 "size": os.path.getsize(p) if os.path.exists(p) else 0, "mtime": mtime(p),
             })
@@ -924,49 +1573,20 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 req = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
                 return self.send_json(200, manage_databases(req))
             except Exception as e:
-                return self.send_json(400, {"error": str(e)})
+                return self.send_json(400, {"error": str(e), "vars": getattr(e, "values", {})})
+        if path in ("/api/files", "/api/digital"):
+            length = int(self.headers.get("Content-Length") or 0)
+            body = self.rfile.read(length)
+            # only the app's own pages can send JSON here: another web site open in the browser cannot
+            if not (self.headers.get("Content-Type") or "").startswith("application/json"):
+                return self.send_json(400, {"error": "invalid request"})
+            try:
+                req = json.loads(body.decode("utf-8") or "{}")
+                return self.send_json(200, file_selector(req, self.same_computer()) if path == "/api/files" else digital_request(req, self.same_computer()))
+            except Exception as e:
+                return self.send_json(400, {"error": str(e), "vars": getattr(e, "values", {})})
         if path == "/api/cover":
             return self.save_cover()
-        if path.startswith("/api/package/"):
-            length = int(self.headers.get("Content-Length") or 0)
-            if length <= 0 or length > MAX_PACKAGE:
-                return self.send_json(400, {"error": "invalid size"})
-            body = self.rfile.read(length)
-            try:
-                if path == "/api/package/export":
-                    data, covers = build_package(json.loads(body.decode("utf-8")))
-                    qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
-                    save = os.path.basename(qs.get("save", [""])[0])
-                    if save:
-                        # keep the package in a folder (chosen in the page; <app>/tmp/ by default)
-                        if not save.lower().endswith(".zip"):
-                            save += ".zip"
-                        folder = (qs.get("dir", [""])[0] or "").strip()
-                        folder = resolve_folder(folder) if folder else os.path.join(ROOT, "tmp")
-                        if not os.path.isdir(folder) and qs.get("dir"):
-                            raise ValueError(f"the folder does not exist: {folder}")
-                        os.makedirs(folder, exist_ok=True)
-                        dest = os.path.join(folder, save)
-                        with open(dest + ".part", "wb") as f:
-                            f.write(data)
-                        os.replace(dest + ".part", dest)
-                        print(f"  export: {show_path(dest)}")
-                        return self.send_json(200, {"ok": True, "file": show_path(dest), "path": dest,
-                                                    "size": len(data), "covers": covers})
-                    self.send_response(200)
-                    self.send_header("Content-Type", "application/zip")
-                    self.send_header("Content-Length", str(len(data)))
-                    self.end_headers()
-                    self.wfile.write(data)
-                    return
-                if path == "/api/package/open":
-                    return self.send_json(200, open_package(body))
-                if path == "/api/package/covers":
-                    j = json.loads(body.decode("utf-8"))
-                    return self.send_json(200, {"placed": place_imported_covers(j.get("token"), j.get("map"))})
-            except Exception as e:
-                return self.send_json(400, {"error": str(e)})
-            return self.send_json(404, {"error": "not found"})
         if path == "/api/lastfilter":
             req = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
             set_last_filter(ACTIVE["file"], str(req.get("filter") or "")[:2000])
@@ -1094,9 +1714,8 @@ def cover_path(book_id):
 
 # API calls that act on the active database carry db=<alias>; refuse them if another
 # window switched the database meanwhile (so one library never overwrites another).
-DB_BOUND = ("/api/db", "/api/cover", "/api/lastfilter", "/api/backup/status", "/api/backup", "/api/backup/download", "/api/backup/settings",
-            "/api/backup/test", "/api/package/export",
-            "/api/package/open", "/api/package/covers")
+DB_BOUND = ("/api/digital", "/api/digital/cover", "/api/digital/file", "/api/db", "/api/cover", "/api/lastfilter", "/api/backup/status", "/api/backup", "/api/backup/download", "/api/backup/settings",
+            "/api/backup/test")
 
 
 def clean(s):
@@ -1311,71 +1930,6 @@ def scheduler():
         except Exception as err:
             print(f"  scheduler: {err}")
         time.sleep(30)
-
-
-# ---------- export packages: selected books + their covers, for import into another library ----------
-
-IMPORT_TMP = os.path.join(DB_DIR, ".import")   # follows the active database (see activate)
-MAX_PACKAGE = 500 * 1024 * 1024
-
-
-def build_package(payload):
-    """payload = {"manifest": {...}, "books": [...]} -> zip bytes with the books and their covers."""
-    books = payload.get("books") or []
-    buf = io.BytesIO()
-    covers = 0
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-        manifest = dict(payload.get("manifest") or {})
-        for b in books:
-            p = os.path.join(DB_DIR, "covers", f"{int(b.get('pu_id', 0))}.jpg")
-            if b.get("pu_id") and os.path.isfile(p):
-                z.write(p, f"covers/{int(b['pu_id'])}.jpg", compress_type=zipfile.ZIP_STORED)
-                covers += 1
-        manifest["covers"] = covers
-        z.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2))
-        z.writestr("books.json", json.dumps(books, ensure_ascii=False, indent=1))
-    return buf.getvalue(), covers
-
-
-def open_package(data):
-    """Read an uploaded package: return its books and keep its covers in a temporary folder."""
-    try:
-        z = zipfile.ZipFile(io.BytesIO(data))
-    except zipfile.BadZipFile:
-        raise ValueError("not a .zip package")
-    names = z.namelist()
-    if "books.json" not in names:
-        raise ValueError("this .zip is not a Library export package (no books.json)")
-    books = json.loads(z.read("books.json").decode("utf-8"))
-    manifest = json.loads(z.read("manifest.json").decode("utf-8")) if "manifest.json" in names else {}
-    token = secrets.token_hex(8)
-    folder = os.path.join(IMPORT_TMP, token)
-    os.makedirs(folder, exist_ok=True)
-    covers = []
-    for n in names:
-        m = re.fullmatch(r"covers/(\d+)\.jpg", n)
-        if m and z.getinfo(n).file_size <= 10 * 1024 * 1024:
-            with open(os.path.join(folder, m.group(1) + ".jpg"), "wb") as f:
-                f.write(z.read(n))
-            covers.append(int(m.group(1)))
-    return {"token": token, "manifest": manifest, "books": books, "covers": covers}
-
-
-def place_imported_covers(token, mapping):
-    """Move the package's covers to db/covers/<new id>.jpg and remove the temporary folder."""
-    if not re.fullmatch(r"[0-9a-f]{16}", token or ""):
-        raise ValueError("invalid token")
-    folder = os.path.join(IMPORT_TMP, token)
-    placed = 0
-    if os.path.isdir(folder):
-        os.makedirs(os.path.join(DB_DIR, "covers"), exist_ok=True)
-        for old, new in (mapping or {}).items():
-            src = os.path.join(folder, f"{int(old)}.jpg")
-            if os.path.isfile(src):
-                os.replace(src, cover_path(int(new)))
-                placed += 1
-        shutil.rmtree(folder, ignore_errors=True)
-    return placed
 
 
 def shared_ftp():
@@ -1617,12 +2171,13 @@ def start_server(open_browser=None):
         sys.exit(f"Could not open any port between {PORT} and {port}.")
     local = "127.0.0.1" if HOST in ("0.0.0.0", "", "::") else HOST
     url = f"http://{local}:{port}/index.html"
-    print(f"Library running at {url}")
+    print(f"Gabo {VERSION} running at {url}")
     if local != HOST:
         print(f"  open to the network: http://<this computer's name or IP>:{port}/index.html")
         if not PASSWORD:
             print("  WARNING: no password set ([server] password in etc/server.ini): anyone on the network can use it")
     threading.Thread(target=scheduler, daemon=True).start()
+    digital_covers.resume()
     if SQLJS_DOWNLOAD:
         threading.Thread(target=fetch_sqljs, daemon=True).start()
         threading.Thread(target=fetch_fonts, daemon=True).start()

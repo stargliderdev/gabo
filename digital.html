@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Library · ePub</title>
+  <link rel="icon" type="image/png" href="img/favicon.png">
+  <link rel="stylesheet" href="css/app.css">
+  <script src="js/version.js"></script>
+  <script src="etc/config.js"></script>
+  <script src="etc/lang/pt-PT.js"></script>
+  <script src="etc/lang/en-GB.js"></script>
+  <script src="js/i18n.js"></script>
+  <script src="js/theme.js"></script>
+</head>
+<body>
+  <header id="topbar"></header>
+
+  <main class="page-col">
+    <section class="list">
+      <div class="mainbar">
+        <button id="addFiles" class="btn primary" title="Choose one or more files">+ Files…</button>
+        <button id="addFolder" class="btn primary" title="Every digital book in a folder">+ Folder…</button>
+        <label class="check"><input type="checkbox" id="deep" checked> Also in sub-folders</label>
+        <select id="viewSel" data-no-t></select>
+        <input id="dq" class="dg-search" type="search" placeholder="Search…" autocomplete="off">
+        <span class="spacer"></span>
+        <span class="muted small" id="coverNote" data-no-t></span>
+        <a class="small dg-dest" id="destText" href="settings.html#digital" data-no-t></a>
+      </div>
+      <div class="selbar" id="bar" hidden>
+        <span id="barText" data-no-t></span>
+        <button id="selNone" class="btn ghost small">Clear selection</button>
+        <span class="spacer"></span>
+        <button id="btnTitles" class="btn small" title="Find and replace in the titles, only in the database">Replace in titles…</button>
+        <button id="btnRename" class="btn small" title="Give the copies the names of the pattern in Settings">Rename the copies…</button>
+        <button id="btnRemove" class="btn danger small">Remove from the buffer</button>
+        <button id="btnEdit" class="btn small">Common data…</button>
+        <button id="btnApprove" class="btn primary small">Approve and copy</button>
+      </div>
+      <div class="table-wrap">
+        <table id="dgrid" class="grid dgrid"><thead></thead><tbody></tbody></table>
+        <div id="dempty" class="empty" data-no-t hidden></div>
+      </div>
+      <div class="pager" id="dpager"></div>
+    </section>
+  </main>
+
+  <dialog id="dataDlg" class="small-dlg data-dlg">
+    <form method="dialog" id="dataForm" autocomplete="off" novalidate>
+      <header class="data-head">
+        <h3 id="dataTitle" data-no-t></h3>
+        <span id="dataNav">
+          <button type="button" class="btn small" data-go="first" title="First in the list (Alt+Home)">« First</button>
+          <button type="button" class="btn small" data-go="prev" title="Previous (← or Alt+←)">‹ Previous</button>
+          <button type="button" class="btn small" data-go="next" title="Next (→ or Alt+→)">Next ›</button>
+          <button type="button" class="btn small" data-go="last" title="Last in the list (Alt+End)">Last »</button>
+        </span>
+      </header>
+      <p class="muted small" id="dataNote" data-no-t></p>
+      <div class="data-main">
+        <img id="dataCover" alt="" hidden>
+        <div class="data-fields" id="dataFields" data-no-t></div>
+      </div>
+      <div class="dlg-foot">
+        <button type="button" class="btn danger small" id="dataDelete">Delete from the buffer</button>
+        <span class="dlg-status"></span><span class="spacer"></span>
+        <button type="button" class="btn small" id="dataClose">Close</button>
+        <button type="button" class="btn small" id="dataAll" title="Write what this file has in the fields you choose in all the others">Apply to all…</button>
+        <button type="button" class="btn small" id="dataSave">Save</button>
+        <button type="submit" class="btn primary small" id="dataNext">Save and next</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="saveDlg" class="small-dlg save-dlg">
+    <h3>Unsaved changes</h3>
+    <p class="small">What you changed here was not saved.</p>
+    <div class="dlg-foot">
+      <button type="button" class="btn small" id="saveCancel">Cancel</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn small" id="saveDiscard">Don't save</button>
+      <button type="button" class="btn primary small" id="saveGo" autofocus>Save changes and continue</button>
+    </div>
+  </dialog>
+
+  <script src="etc/fields.js"></script>
+  <script src="js/db.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/file_selector.js"></script>
+  <script src="js/digital_files.js"></script>
+  <script src="js/title_replace.js"></script>
+  <script src="js/digital.js"></script>
+</body>
+</html>

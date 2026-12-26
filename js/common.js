@@ -7,9 +7,10 @@ window.App = (() => {
 
   const PAGES = [
     { href: "index.html",    label: "Collection" },
+    { href: "digital.html",  label: "Manage\neBooks" },
+    { href: "tables.html",   label: "Lists" },
     { href: "stats.html",    label: "Statistics" },
     { href: "storage.html",  label: "Storage" },
-    { href: "tables.html",   label: "Lists" },
     { href: "settings.html", label: "Settings" }
   ];
 
@@ -55,7 +56,9 @@ window.App = (() => {
   function fmtDate(s) {
     if (!s) return "";
     const d = new Date(String(s).replace(" ", "T"));
-    return isNaN(d) ? String(s) : d.toLocaleString(cfg.locale, { dateStyle: "short", timeStyle: "short" });
+    if (isNaN(d)) return String(s);
+    const p = n => String(n).padStart(2, "0");          // European: 23/12/2026 23:05, in every language and browser
+    return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
   }
 
   function fileStamp() { return nowStamp().replace(/[-: ]/g, "").replace(/^(\d{8})/, "$1-"); }
@@ -130,7 +133,8 @@ window.App = (() => {
     const here = location.pathname.split("/").pop() || "index.html";
     bar.innerHTML = `
       <a class="brand" href="index.html"><img class="logo logo-dark" src="img/bee-dark.png" alt=""><img class="logo logo-light" src="img/bee.png" alt=""><span id="brandName">${brandHtml(T(cfg.appName))}</span></a>
-      <nav>${PAGES.map(p => `<a href="${p.href}" class="${p.href === here ? "active" : ""}">${T(p.label)}</a>`).join("")}</nav>
+      <span id="version" class="version" title="${T("Version")}">v${esc(window.GABO_VERSION || "?")}</span>
+      <nav>${PAGES.map(p => `<a href="${p.href}" class="${p.href === here ? "active" : ""}">${p.label.includes("\n") ? `<span class="two-lines">${T(p.label).split("\n").map(x => `<span>${esc(x)}</span>`).join("")}</span>` : T(p.label)}</a>`).join("")}</nav>
       <span class="spacer"></span>
       <button id="backupBtn" class="btn small icon-btn backup-btn" type="button" hidden aria-label="${T("Make a backup")}"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5.5" rx="7.5" ry="2.8"/><path d="M4.5 5.5v6c0 1.5 3.4 2.8 7.5 2.8"/><path d="M19.5 5.5V10"/><path d="M4.5 11.5v6c0 1.5 3.4 2.8 7.5 2.8"/><path d="M18 13v7"/><path d="M15 17l3 3 3-3"/></svg></button>
       <select id="dbSwitch" class="db-switch" title="Database" hidden></select>
@@ -141,6 +145,15 @@ window.App = (() => {
     renderLangSwitch();
     setTheme(getTheme());
     $("#themeToggle").addEventListener("click", () => setTheme(getTheme() === "light" ? "dark" : "light"));
+  }
+
+  // the version, and a warning when the server that is running is another one (it was not restarted after an update)
+  function showVersion() {
+    const mine = window.GABO_VERSION || "?", el = $("#version");
+    if (!el || Store.mode !== "server" || Store.serverVersion === mine) return;
+    el.classList.add("old");
+    el.textContent = `v${mine} · ${T("restart the server")}`;
+    el.title = T("The files are version {files}, but the server that is running is {server}. Close it and start it again.", { files: mine, server: Store.serverVersion || T("an older one") });
   }
 
   /* ---- backup button in the top bar: flashes once a book has changed after the last backup;
@@ -238,7 +251,7 @@ window.App = (() => {
     const o = overlay(`
       <h2>${T("Database not found")}</h2>
       <p>${T("The file of the database \"{db}\" is not on this computer:", { db: esc(Store.alias) })}<br><code>${esc(Store.folder)}/${esc(Store.name)}</code></p>
-      <p class="muted">${T("The list of databases was probably made on another computer. Open another database, then fix the path in Settings → Databases (remove it and add it again).")}</p>
+      <p class="muted">${T("The list of databases was probably made on another computer. Open another database, then fix the path in Settings → Database management (remove it and add it again).")}</p>
       <div class="buttons center">${others.map(d =>
         `<button class="btn ${others[0] === d ? "primary" : ""}" data-db="${esc(d.alias)}">${T("Open")} ${esc(d.alias)}</button>`).join("") ||
         `<span class="muted">${T("No other database is available.")}</span>`}</div>`);
@@ -273,12 +286,26 @@ window.App = (() => {
   /* ---------- message window ---------- */
 
   // a window in the page (instead of the browser's alert); html is trusted markup
+  // the name of the application in bold, in the texts that explain (not in titles, buttons, lists or paths)
+  function boldName(root) {
+    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), found = [];
+    while (walk.nextNode()) {
+      const n = walk.currentNode;
+      if (/\bGabo\b/.test(n.nodeValue) && !n.parentElement.closest("h1,h2,h3,h4,button,.btn,label,summary,b,code,table,li,dd,select,textarea,script,style")) found.push(n);
+    }
+    for (const n of found) {
+      const parts = n.nodeValue.split(/(?<![\w/\\.-])Gabo(?![\w/\\-]|\.\w)/);
+      n.replaceWith(...parts.flatMap((x, i) => (i ? [Object.assign(document.createElement("b"), { textContent: "Gabo" }), x] : [x])));
+    }
+  }
+
   function messageBox(title, html, kind = "") {
     return new Promise(res => {
       const d = document.createElement("dialog");
       d.className = "small-dlg msg-dlg " + kind;
       d.innerHTML = `<h3>${esc(title)}</h3><div class="msg-body">${html}</div>
         <div class="dlg-foot"><span class="spacer"></span><button type="button" class="btn primary small">${T("OK")}</button></div>`;
+      boldName(d.querySelector(".msg-body"));
       document.body.appendChild(d);
       const close = () => { d.close(); d.remove(); res(); };
       d.querySelector("button").addEventListener("click", close);
@@ -286,6 +313,53 @@ window.App = (() => {
       d.showModal();
       d.querySelector("button").focus();
     });
+  }
+
+  // a question in the page (instead of the browser's confirm): true for ok, false for cancel or Esc
+  function confirmBox(title, html, { ok = T("OK"), cancel = T("Cancel"), danger = false } = {}) {
+    return new Promise(res => {
+      const d = document.createElement("dialog");
+      d.className = "small-dlg msg-dlg confirm-dlg";
+      d.innerHTML = `<h3>${esc(title)}</h3><div class="msg-body">${html}</div>
+        <div class="dlg-foot"><span class="spacer"></span><button type="button" class="btn small" data-a="no">${esc(cancel)}</button>
+        <button type="button" class="btn small ${danger ? "danger" : "primary"}" data-a="yes">${esc(ok)}</button></div>`;
+      boldName(d.querySelector(".msg-body"));
+      document.body.appendChild(d);
+      const close = v => { d.close(); d.remove(); res(v); };
+      d.addEventListener("click", e => { const b = e.target.closest("[data-a]"); if (b) close(b.dataset.a === "yes"); });
+      d.addEventListener("cancel", e => { e.preventDefault(); close(false); });
+      d.addEventListener("keydown", e => e.stopPropagation());
+      d.showModal();
+      d.querySelector(danger ? "[data-a=no]" : "[data-a=yes]").focus();
+    });
+  }
+
+  // the same with plain text; App.sure("Delete…?", "This cannot be undone.", "Delete", true)
+  const sure = (title, text, ok, danger = false) => confirmBox(title, text ? `<p class="pre">${esc(text)}</p>` : "", { ok, danger });
+
+  /* leaving the page with something not saved: App.unsaved (set by the page) says if there is. The links of the page ask here;
+     when the tab is closed only the browser can ask, with its own window. App.leave(): the user already said yes */
+  let leaving = false;
+  const leave = () => { leaving = true; };
+  const unsaved = () => !leaving && !!App.unsaved && App.unsaved();
+  addEventListener("beforeunload", e => { if (unsaved()) { e.preventDefault(); e.returnValue = ""; } });
+  document.addEventListener("click", async e => {
+    const a = e.target.closest("a[href]");
+    if (!a || a.target || a.hasAttribute("download") || e.button || e.metaKey || e.ctrlKey || e.shiftKey || a.getAttribute("href").startsWith("#") || !unsaved()) return;
+    e.preventDefault();
+    if (await sure(T("Unsaved changes"), T("Leave this page? The changes that were not saved are lost."), T("Leave"), true)) { leave(); location.href = a.href; }
+  });
+
+  // a question with one line to write: the text, or "" when cancelled
+  async function askText(title, value = "", ok = T("OK")) {
+    let text = value;
+    const answer = confirmBox(title, `<div class="field"><input type="text" class="ask-text" aria-label="${esc(title)}" value="${esc(value)}" autocomplete="off"></div>`, { ok });
+    const d = [...document.querySelectorAll(".confirm-dlg")].pop(), box = d.querySelector(".ask-text");
+    box.addEventListener("input", () => { text = box.value; });
+    box.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); d.querySelector("[data-a=yes]").click(); } });
+    box.focus();
+    box.select();
+    return (await answer) ? text.trim() : "";
   }
 
   /* ---------- stop the local server ---------- */
@@ -296,10 +370,10 @@ window.App = (() => {
     b.hidden = false;
     b.onclick = async () => {
       const open = document.querySelector("dialog[open]");
-      const msg = T("Stop the Library server and close this tab?") + "\n\n" +
-        (open ? T("A window is open in this page: unsaved changes are lost.") + "\n\n" : "") +
+      const msg = (open ? T("A window is open in this page: unsaved changes are lost.") + "\n\n" : "") +
         T("Other tabs of the Library stop working too. Start it again with start.command (Mac) or start.bat (Windows).");
-      if (!confirm(msg)) return;
+      if (!(await sure(T("Stop the Library server and close this tab?"), msg, T("Stop the server")))) return;
+      leave();
       try { await fetch("api/shutdown", { method: "POST" }); } catch { /* already stopped */ }
       overlay(`<h2>${T("The Library server was stopped.")}</h2><p class="muted">${T("You can close this tab.")}</p>`);
       window.close();   // only works for tabs opened by a script; otherwise the message stays
@@ -316,8 +390,9 @@ window.App = (() => {
     b.textContent = I18N.lang.slice(0, 2).toUpperCase();
     b.title = T("Language: {lang}. Click for {next}.", { lang: I18N.name(I18N.lang), next: I18N.name(next) });
     b.hidden = langs.length < 2;
-    b.onclick = () => {
-      if (document.querySelector("dialog[open]") && !confirm(T("A window is open in this page. Change the language anyway? Unsaved changes are lost."))) return;
+    b.onclick = async () => {
+      if ((document.querySelector("dialog[open]") || unsaved()) && !(await sure(T("Change the language?"), T("The changes that were not saved are lost."), T("Change the language"), true))) return;
+      leave();
       I18N.setLang(next);
     };
   }
@@ -337,6 +412,7 @@ window.App = (() => {
     if (!r.ok) throw new Error(j.error || r.status);
     // open the page without the current filter in the address: the other database brings
     // back its own last filter (params LAST_FILTER)
+    leave();
     location.href = location.pathname;
   }
 
@@ -355,7 +431,7 @@ window.App = (() => {
       const v = sel.value;
       if (v === "__manage") { location.href = "settings.html#databases"; return; }
       const ed = document.querySelector("dialog[open]");
-      if (ed && !confirm(T("A window is open in this page. Switch database anyway? Unsaved changes are lost."))) {
+      if ((ed || unsaved()) && !(await sure(T("Switch database?"), T("The changes that were not saved are lost."), T("Switch database"), true))) {
         sel.value = Store.alias;
         return;
       }
@@ -368,8 +444,10 @@ window.App = (() => {
     overlay(`<div class="spinner"></div><p>${T("Opening the database…")}</p>`);
     try {
       const st = await Store.init();
+      showVersion();
       if (!st.loaded) { showOpenScreen(); return; }
       await pageInit();
+      if ($("main")) boldName($("main"));
       hideOverlay();
       renderDbSwitch();
       renderPower();
@@ -380,14 +458,14 @@ window.App = (() => {
   }
 
   // save and report errors consistently
-  async function commit(okMsg) {
+  async function commit(okMsg, opts) {
     try {
-      await Store.save();
+      await Store.save(opts);
       if (okMsg) toast(okMsg, "ok");
       return true;
     } catch (e) {
       toast(e.message, "error");
-      if (e instanceof Store.ConflictError) setTimeout(() => { if (confirm(e.message + "\n\n" + T("Reload now?"))) location.reload(); }, 50);
+      if (e instanceof Store.ConflictError) setTimeout(async () => { if (await sure(T("Reload now?"), e.message, T("Reload"))) { leave(); location.reload(); } }, 50);
       return false;
     }
   }
@@ -403,7 +481,7 @@ window.App = (() => {
 
   /* ---- suggestion lists: every <input list="…"> gets this list instead of the browser's own
      (which cannot be styled). The options still come from the <datalist>. ---- */
-  const combo = { input: null, ul: null, items: [], on: -1 };
+  const combo = { input: null, ul: null, items: [], on: -1, auto: false };
 
   function comboOptions(inp) {
     const dl = document.getElementById(inp.dataset.list);
@@ -431,7 +509,10 @@ window.App = (() => {
     (inp.closest("dialog") || document.body).appendChild(combo.ul);
     combo.input = inp;
     combo.items = items.slice(0, 300);
-    const cur = combo.items.findIndex(v => norm(v) === q);
+    let cur = combo.items.findIndex(v => norm(v) === q);
+    // while typing, the first one that starts like that is highlighted: Tab (or Enter) takes it, Esc keeps what was typed
+    combo.auto = cur < 0 && !!q && !showAll && !inp.closest("#fsDlg") && norm(combo.items[0]).startsWith(q);
+    if (combo.auto) cur = 0;
     combo.on = cur;
     const mark = v => {
       if (!q) return esc(v);
@@ -464,7 +545,8 @@ window.App = (() => {
     if (!combo.items.length) return;
     const lis = combo.ul.querySelectorAll("li[data-i]");
     if (lis[combo.on]) lis[combo.on].classList.remove("on");
-    combo.on = (combo.on + d + combo.items.length) % combo.items.length;
+    combo.on = combo.on < 0 && d < 0 ? combo.items.length - 1 : (combo.on + d + combo.items.length) % combo.items.length;
+    combo.auto = false;
     lis[combo.on].classList.add("on");
     lis[combo.on].scrollIntoView({ block: "nearest" });
   }
@@ -472,8 +554,9 @@ window.App = (() => {
   function comboPick(i) {
     const inp = combo.input, v = combo.items[i];
     if (!inp || v == null) return;
-    inp.value = v;
     comboClose();
+    if (inp.value === v && !/tags/.test(inp.dataset.list)) return;               // nothing new (a tag is still to be added)
+    inp.value = v;
     inp.dispatchEvent(new Event("input", { bubbles: true }));
     inp.dispatchEvent(new Event("change", { bubbles: true }));
   }
@@ -507,138 +590,25 @@ window.App = (() => {
       if (combo.input !== inp) { comboOpen(inp, true); }
       else comboMove(e.key === "ArrowDown" ? 1 : -1);
       e.preventDefault();
-    } else if (e.key === "Enter" && combo.input === inp && combo.on >= 0) {
+    } else if (e.key === "Enter" && combo.input === inp && combo.on >= 0 && !(combo.auto && /tags/.test(inp.dataset.list))) {
+      // (Enter adds a tag as it was typed, unless one was chosen with the arrows)
       e.preventDefault(); e.stopImmediatePropagation();
       comboPick(combo.on);
+    } else if (e.key === "Enter") {
+      comboClose();
     } else if (e.key === "Escape" && combo.input === inp) {
       e.preventDefault(); e.stopPropagation();
       comboClose();
-    } else if (e.key === "Tab") comboClose();
+    } else if (e.key === "Tab") {                            // the highlighted one, and on to the next field
+      if (combo.input === inp && combo.on >= 0) comboPick(combo.on); else comboClose();
+    }
   }, true);
   addEventListener("resize", comboClose);
   document.addEventListener("scroll", e => { if (combo.ul && !combo.ul.contains(e.target)) comboClose(); }, true);
 
-
-  /* ---- file browser in the page (the local server lists the folders of this computer):
-     mode "open" = an existing database file, "new" = a folder and a new file name,
-     "folder" = a folder. opts.start = folder to start in. ---- */
-  let fsState = null;
-
-  function fsDialog() {
-    let d = document.getElementById("fsDlg");
-    if (d) return d;
-    document.body.insertAdjacentHTML("beforeend", `
-  <dialog id="fsDlg" class="small-dlg fs-dlg">
-    <form method="dialog" id="fsForm" autocomplete="off">
-      <h3 id="fsTitle"></h3>
-      <div class="fs-bar">
-        <button type="button" class="btn small" id="fsUp" title="${esc(T("Parent folder"))}">↑</button>
-        <input id="fsDir" title="${esc(T("Current folder (type a path and press Enter)"))}">
-        <button type="button" class="btn small ghost" id="fsHome">${esc(T("Home"))}</button>
-        <button type="button" class="btn small ghost" id="fsApp">${esc(T("App folder"))}</button>
-      </div>
-      <ul class="fs-list" id="fsList"></ul>
-      <div class="fs-name" id="fsNameRow"><label for="fsName">${esc(T("New file name"))}</label><input id="fsName" value="library.sqlite3"></div>
-      <div class="dlg-foot">
-        <span class="small muted" id="fsSel"></span>
-        <span class="spacer"></span>
-        <button type="button" class="btn small" id="fsCancel">${esc(T("Cancel"))}</button>
-        <button type="submit" class="btn primary small" id="fsOk"></button>
-      </div>
-    </form>
-  </dialog>`);
-    d = document.getElementById("fsDlg");
-    $("#fsList").addEventListener("click", e => {
-      const li = e.target.closest("li[data-name]");
-      if (!li) return;
-      if (li.classList.contains("dir")) { fsOpen(fsJoin(li.dataset.name)); return; }
-      if (fsState.mode === "folder") return;
-      $$("#fsList li").forEach(x => x.classList.toggle("sel", x === li));
-      if (fsState.mode === "open") fsState.selected = fsJoin(li.dataset.name);
-      else $("#fsName").value = li.dataset.name;
-      fsUpdate();
-    });
-    $("#fsList").addEventListener("dblclick", e => {
-      const li = e.target.closest("li.file");
-      if (li && fsState.mode === "open") fsDone(fsJoin(li.dataset.name));
-    });
-    $("#fsUp").addEventListener("click", () => fsState.parent && fsOpen(fsState.parent));
-    $("#fsHome").addEventListener("click", () => fsOpen(fsState.home));
-    $("#fsApp").addEventListener("click", () => fsOpen(fsState.app));
-    $("#fsDir").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); fsOpen($("#fsDir").value.trim()); } });
-    $("#fsName").addEventListener("input", fsUpdate);
-    $("#fsCancel").addEventListener("click", () => fsDone(null));
-    d.addEventListener("cancel", () => { if (fsState && fsState.resolve) { fsState.resolve(null); fsState.resolve = null; } });
-    $("#fsForm").addEventListener("submit", e => {
-      e.preventDefault();
-      if (fsState.mode === "folder") { fsDone(fsState.dir); return; }
-      if (fsState.mode === "open") { if (fsState.selected) fsDone(fsState.selected); return; }
-      let n = $("#fsName").value.trim();
-      if (!n) return;
-      if (!/\.(sqlite3?|db)$/i.test(n)) n += ".sqlite3";
-      fsDone(fsJoin(n));
-    });
-    return d;
-  }
-
-  async function fsOpen(dir) {
-    try {
-      const r = await fetch("api/databases", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "browse", dir }) });
-      const j = await r.json();
-      if (!r.ok) throw new Error(j.error || r.status);
-      Object.assign(fsState, { dir: j.dir, sep: j.sep, home: j.home, app: j.app, parent: j.parent, selected: null });
-      $("#fsDir").value = j.dir;
-      $("#fsUp").disabled = !j.parent;
-      const entries = fsState.mode === "folder" ? j.entries.filter(e => e.type === "dir") : j.entries;
-      $("#fsList").innerHTML = entries.length ? entries.map(e => e.type === "dir"
-        ? `<li class="dir" data-name="${esc(e.name)}">📁 ${esc(e.name)}</li>`
-        : `<li class="file" data-name="${esc(e.name)}">🗄 ${esc(e.name)} <span class="muted">${(e.size / 1024).toFixed(0)} KB</span></li>`).join("")
-        : `<li class="empty muted">${esc(fsState.mode === "folder" ? T("No folders here.") : T("No folders or database files here."))}</li>`;
-      fsUpdate();
-    } catch (err) {
-      toast(err.message, "error");
-      if (!fsState.dir && dir) fsOpen(null);    // the start folder does not exist (any more)
-    }
-  }
-
-  function fsJoin(name) { return fsState.dir.replace(/[\\/]$/, "") + fsState.sep + name; }
-
-  function fsUpdate() {
-    const s = fsState;
-    if (s.mode === "folder") {
-      $("#fsSel").textContent = s.dir || "";
-      $("#fsOk").disabled = !s.dir;
-    } else if (s.mode === "open") {
-      $("#fsSel").textContent = s.selected ? s.selected : T("Choose a .sqlite3 file");
-      $("#fsOk").disabled = !s.selected;
-    } else {
-      const n = $("#fsName").value.trim();
-      $("#fsSel").textContent = n ? T("New file in this folder") : "";
-      $("#fsOk").disabled = !n;
-    }
-  }
-
-  function browseFile(mode, opts = {}) {
-    fsDialog();
-    fsState = { mode, dir: null, selected: null };
-    $("#fsTitle").textContent = opts.title || (mode === "open" ? T("Choose a database file") : mode === "folder" ? T("Choose a folder")
-      : T("New database file: choose a folder and a name"));
-    $("#fsNameRow").hidden = mode !== "new";
-    $("#fsOk").textContent = opts.ok || (mode === "open" ? T("Choose") : mode === "folder" ? T("Use this folder") : T("Use this name"));
-    $("#fsDlg").showModal();
-    fsOpen(opts.start || null);
-    return new Promise(res => { fsState.resolve = res; });
-  }
-
-  function fsDone(path) {
-    $("#fsDlg").close();
-    if (fsState && fsState.resolve) fsState.resolve(path);
-    fsState.resolve = null;
-  }
-
   return {
     $, $$, esc, norm, cmp, label, fieldByCol, splitTags, nowStamp, fmtDate, fileStamp,
     toast, download, toCsv, boot, commit, updateStatus, lookupValues, overlay, hideOverlay,
-    databases, switchDatabase, renderDbSwitch, messageBox, browseFile
+    databases, switchDatabase, renderDbSwitch, messageBox, confirmBox, sure, leave, askText, boldName
   };
 })();

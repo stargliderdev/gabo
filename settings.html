@@ -6,6 +6,7 @@
   <title>Library · Settings</title>
   <link rel="icon" type="image/png" href="img/favicon.png">
   <link rel="stylesheet" href="css/app.css">
+  <script src="js/version.js"></script>
   <script src="etc/config.js"></script>
   <script src="etc/lang/pt-PT.js"></script>
   <script src="etc/lang/en-GB.js"></script>
@@ -15,7 +16,7 @@
 <body>
   <header id="topbar"></header>
 
-  <main class="page narrow">
+  <main class="page narrow settings">
     <section class="card" id="backupCard">
       <h3>Backup</h3>
       <div class="radio-row">
@@ -30,6 +31,15 @@
       </div>
       <p class="muted small" id="bkHelp"></p>
       <p class="small" id="bkResult"></p>
+
+      <div class="import-list bk-restore">
+        <label class="btn">Restore a backup…<input id="fileImport" type="file" accept=".sqlite3,.sqlite,.db" hidden></label>
+        <p><b class="warn-text">Replaces the open database with a .sqlite3 file.</b> <span>The books you have now are swapped for those in the file. A backup is made first.</span></p>
+      </div>
+      <div id="browserOnly" hidden>
+        <p class="small">The database is stored in this browser. To go back to the original file in the db/ folder, delete the browser copy (download it first if you have changes).</p>
+        <button id="btnForget" class="btn danger small">Delete browser copy</button>
+      </div>
 
       <form id="bkSetForm" class="db-form" autocomplete="off" hidden>
         <h4 id="bkAlias" data-no-t></h4>
@@ -76,32 +86,81 @@
       </form>
     </section>
 
+    <section class="card" id="digital">
+      <h3>ePub</h3>
+      <form id="destForm" class="dest-form" autocomplete="off" novalidate>
+        <h4 id="dAlias" data-no-t></h4>
+        <div class="radio-row">
+          <label class="check"><input type="radio" name="dTarget" value="folder" checked> Folder (local or network share)</label>
+          <label class="check"><input type="radio" name="dTarget" value="ftp"> FTP server</label>
+          <label class="check"><input type="radio" name="dTarget" value="keep"> Keep the files where they are</label>
+        </div>
+        <div id="dFolderBox">
+          <div class="db-row">
+            <div class="field db-file"><label for="dFolder">Files folder</label><input id="dFolder" placeholder="Choose a folder, or type its full path"></div>
+            <button type="button" class="btn small" id="dPick">Choose folder…</button>
+          </div>
+          <p class="muted small">Network share: choose its folder, or type its address: smb://server/Share/Folder (macOS and Windows) or \\server\Share\Folder (Windows).</p>
+        </div>
+        <div id="dFtpBox" class="ftp-box" hidden>
+          <p class="muted small">This server is separate from the one of the backups.</p>
+          <div class="ftp-grid">
+            <div class="field ftp-host"><label for="dHost">Server</label><input id="dHost" placeholder="ftp.example.com or 192.168.1.10"></div>
+            <div class="field ftp-port"><label for="dPort">Port</label><input id="dPort" type="number" min="1" max="65535" placeholder="21"></div>
+            <div class="field"><label for="dUser">User</label><input id="dUser" autocomplete="off"></div>
+            <div class="field"><label for="dPass">Password</label><input id="dPass" type="password" autocomplete="new-password"></div>
+            <div class="field ftp-dir"><label for="dDir">Folder on the server</label><input id="dDir" placeholder="Books"></div>
+            <div class="ftp-checks">
+              <label class="check"><input type="checkbox" id="dTls"> FTP over TLS (FTPS)</label>
+              <label class="check"><input type="checkbox" id="dTrust"> Accept this server's own certificate</label>
+            </div>
+          </div>
+        </div>
+        <div id="dNames">
+          <div class="field"><label for="dPreset">Names of the copies</label><select id="dPreset" data-no-t></select></div>
+          <div class="field" id="dCustomBox" hidden><label for="dPattern">Your own pattern</label><input id="dPattern" spellcheck="false">
+            <p class="muted small"><span>Each / makes a folder. Empty parts are left out. Without the title or a number, everything is folders and the title is the file name. You can use:</span> <span data-no-t id="dWords"></span></p></div>
+          <p class="small"><span>Example:</span> <code id="dExample" data-no-t></code></p>
+        </div>
+        <p class="small" id="dKeepBox" hidden>Nothing is copied or renamed: each book opens the file from the place where it is now. If you move or rename the file, or its disk is not connected, it can't be opened.</p>
+        <p class="small" id="dNote" data-no-t></p>
+        <div class="buttons">
+          <button type="submit" class="btn primary small">Save destination</button>
+          <button type="button" class="btn small" id="dTest">Test</button>
+        </div>
+      </form>
+    </section>
+
     <section class="card">
-      <h3>Database</h3>
+      <h3>Current database</h3>
       <dl class="info" id="info"></dl>
     </section>
 
     <section class="card" id="databases">
-      <h3>Databases</h3>
+      <h3>Database management</h3>
       <div class="table-wrap static"><table class="grid" id="dbTable">
-        <thead><tr><th>Alias</th><th>File</th><th class="num">Books</th><th>Backups</th><th class="actions"></th></tr></thead>
+        <thead><tr><th>Alias</th><th class="actions"></th><th>File</th><th class="num">Books</th><th>Backups</th></tr></thead>
         <tbody></tbody>
       </table></div>
-      <form id="dbForm" class="db-form" autocomplete="off">
-        <h4>Add a database</h4>
-        <div class="db-row">
-          <div class="field db-file"><label for="dbPath">Database file</label>
-            <input id="dbPath" placeholder="Choose a file, or type its full path"></div>
-          <button type="button" class="btn small" id="dbPickOpen" title="Choose an existing database file">Choose file…</button>
-          <button type="button" class="btn small" id="dbPickNew" title="Choose a folder and a name for a new database file">New file…</button>
-        </div>
-        <div class="db-row">
-          <div class="field db-alias"><label for="dbAlias">Alias (name shown in the app)</label><input id="dbAlias" placeholder="e.g. Comics"></div>
-          <button type="submit" class="btn primary small" id="dbAddBtn">Add database</button>
-        </div>
+      <div class="db-form">
+        <div><button type="button" class="btn primary" id="dbNew">Create a new database…</button></div>
+        <details id="dbAttach">
+          <summary>Add a database that already exists</summary>
+          <form id="dbForm" autocomplete="off">
+            <div class="db-row">
+              <div class="field db-file"><label for="dbPath">Database file</label>
+                <input id="dbPath" placeholder="Choose a file, or type its full path"></div>
+              <button type="button" class="btn small" id="dbPickOpen" title="Choose an existing database file">Choose file…</button>
+            </div>
+            <div class="db-row">
+              <div class="field db-alias"><label for="dbAlias">Alias (name shown in the app)</label><input id="dbAlias" placeholder="e.g. Comics"></div>
+              <button type="submit" class="btn small" id="dbAddBtn">Add database</button>
+            </div>
+          </form>
+        </details>
         <p class="small" id="dbNote"></p>
-      </form>
-      <p class="muted small" id="dbHelp">If the file is new or empty, the Library tables are created in it (with the short lists of the open database: types, statuses, languages…). Each database keeps its covers and backups in its own folder (covers/ and backups/), so each database needs its own folder. The list is kept in etc/databases.json.</p>
+      </div>
+      <p class="muted small" id="dbHelp">Each database has its own folder, with its covers and backups (covers/ and backups/). The list is kept in etc/databases.json.</p>
     </section>
 
     <section class="card">
@@ -112,28 +171,13 @@
       </form>
     </section>
 
-    <section class="card">
-      <h3>Export and import</h3>
-      <div class="buttons">
-        <label class="exp-fmt">Export as
-          <select id="expFormat">
-            <option value="sqlite">SQLite database (.sqlite3)</option>
-            <option value="csv">CSV, books (.csv)</option>
-            <option value="json">JSON, books (.json)</option>
-            <option value="tab">Tab-separated text, books (.tab)</option>
-            <option value="sql">SQL, whole database (.sql)</option>
-          </select></label>
-        <button id="btnExport" class="btn primary">Export</button>
-        <label class="btn">Import database…<input id="fileImport" type="file" accept=".sqlite3,.sqlite,.db" hidden></label>
-        <label class="btn" title="Add the books from a package made with Collection → select books → Export selected">Import package…<input id="pkgImport" type="file" accept=".zip,.json" hidden></label>
+    <section class="card" id="import">
+      <h3>Import</h3>
+      <div class="import-list">
+        <button type="button" class="btn primary" id="btnImport">Import Data…</button>
+        <p>Adds to the open database what was made with Export Data: data, covers and digital files. Choose the .zip (one or several) or the unpacked folder. For a whole database: create a new one, open it and import here.</p>
       </div>
-      <p class="muted small" id="exportHelp"></p>
       <p class="small ok-text" id="pkgResult"></p>
-      <div id="browserOnly" hidden>
-        <hr>
-        <p class="small">The database is stored in this browser. To go back to the original file in the db/ folder, delete the browser copy (export first if you have changes).</p>
-        <button id="btnForget" class="btn danger small">Delete browser copy</button>
-      </div>
     </section>
 
     <section class="card" id="translation">
@@ -168,12 +212,15 @@
 
   <dialog id="impDlg" class="small-dlg">
     <form method="dialog" id="impForm">
-      <h3>Import package</h3>
-      <p id="impInfo" class="small"></p>
+      <h3 id="impTitle" data-no-t></h3>
+      <p id="impInfo" class="small" data-no-t></p>
+      <ul id="impList" class="copy-list" data-no-t hidden></ul>
+      <p id="impBad" class="pre small warn-text" data-no-t hidden></p>
       <div id="impDups" class="radio-col">
-        <p class="small" id="impDupText"></p>
+        <p class="small" id="impDupText" data-no-t></p>
+        <details id="impSame" class="small"><summary>See which ones</summary><ul class="copy-list" data-no-t></ul></details>
         <label class="check"><input type="radio" name="impMode" value="skip" checked> Skip them (keep my records)</label>
-        <label class="check"><input type="radio" name="impMode" value="update"> Update my records with the package data</label>
+        <label class="check"><input type="radio" name="impMode" value="update"> Update my records with the imported data</label>
         <label class="check"><input type="radio" name="impMode" value="add"> Add them anyway (duplicates)</label>
       </div>
       <div class="dlg-foot">
@@ -187,6 +234,11 @@
   <script src="etc/fields.js"></script>
   <script src="js/db.js"></script>
   <script src="js/common.js"></script>
+  <script src="js/file_selector.js"></script>
+  <script src="js/digital_files.js"></script>
+  <script src="js/digital_settings.js"></script>
+  <script src="js/new_database.js"></script>
+  <script src="js/import_data.js"></script>
   <script src="js/settings.js"></script>
 </body>
 </html>

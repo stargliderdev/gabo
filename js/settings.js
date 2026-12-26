@@ -1,5 +1,5 @@
 /*
- * Library - settings, import and export.
+ * Library - settings.
  */
 (() => {
   const { $, $$, esc } = App;
@@ -21,6 +21,7 @@
       ["Saved in", where],
       ["Books", count.toLocaleString(window.APP_CONFIG.locale)],
       ["Size", kb(size)],
+      ["Version", esc(window.GABO_VERSION || "?") + (Store.mode === "server" && Store.serverVersion !== window.GABO_VERSION ? ` <span class="warn-text">(${esc(T("server"))}: ${esc(Store.serverVersion || "?")})</span>` : "")],
       ["Database version", esc(Store.param("DB_VERSION", "?"))]
     ];
     if (st) {
@@ -29,9 +30,6 @@
     }
     $("#info").innerHTML = rows.map(([k, v]) => `<dt>${T(k)}</dt><dd>${v}</dd>`).join("");
     $("#browserOnly").hidden = Store.mode !== "browser" || !Store.persistent;
-    $("#exportHelp").textContent = Store.mode === "server"
-      ? T("Changes are already written to {folder}/. Export makes an extra copy wherever you want.", { folder: Store.folder })
-      : T("Changes are kept in this browser. Export regularly and keep the file in the db/ folder as a safe copy.");
   }
 
   function renderParams() {
@@ -244,170 +242,27 @@
     });
   }
 
-  /* ---------- export: sqlite, csv, json, tab, sql ---------- */
-
-  function sqlValue(v) {
-    if (v == null) return "NULL";
-    if (typeof v === "number") return String(v);
-    if (v instanceof Uint8Array) return "X'" + [...v].map(b => b.toString(16).padStart(2, "0")).join("") + "'";
-    return "'" + String(v).replace(/'/g, "''") + "'";
-  }
-
-  // the whole database as SQL statements (structure and data), readable by sqlite3 and most tools
-  function sqlDump() {
-    const out = [`-- ${window.APP_CONFIG.appName}: ${Store.name}, ${new Date().toISOString()}`, "PRAGMA foreign_keys=OFF;", "BEGIN TRANSACTION;"];
-    const objs = Store.q("SELECT type, name, sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' " +
-      "ORDER BY CASE type WHEN 'table' THEN 0 WHEN 'index' THEN 1 ELSE 2 END, rowid");
-    for (const o of objs.filter(o => o.type === "table")) {
-      out.push("", o.sql + ";");
-      for (const r of Store.q(`SELECT * FROM "${o.name}"`)) {
-        const cols = Object.keys(r);
-        out.push(`INSERT INTO "${o.name}" (${cols.map(c => `"${c}"`).join(", ")}) VALUES (${cols.map(c => sqlValue(r[c])).join(", ")});`);
-      }
-    }
-    if (Store.q("SELECT 1 FROM sqlite_master WHERE name='sqlite_sequence'").length) {
-      out.push("", "DELETE FROM sqlite_sequence;");
-      for (const s of Store.q("SELECT name, seq FROM sqlite_sequence")) out.push(`INSERT INTO sqlite_sequence (name, seq) VALUES (${sqlValue(s.name)}, ${s.seq});`);
-    }
-    out.push("");
-    for (const o of objs.filter(o => o.type !== "table")) out.push(o.sql + ";");
-    out.push("COMMIT;", "");
-    return out.join("\n");
-  }
-
-  async function exportAs(fmt) {
-    const base = Store.name.replace(/\.(sqlite3?|db)$/i, "") + "-" + App.fileStamp();
-    const books = () => Store.q("SELECT * FROM books ORDER BY pu_title COLLATE NOCASE");
-    const cols = ["pu_id", ...F.fields.map(f => f.col), "pu_modified"];
-    const ext = { sqlite: "sqlite3" }[fmt] || fmt;
-    if (fmt === "sqlite") {
-      App.download(base + ".sqlite3", Store.exportBytes());
-      await Store.markExported();
-      await renderInfo();
-      App.updateStatus();
-    } else if (fmt === "csv") {
-      App.download(base + ".csv", App.toCsv(books(), cols), "text/csv;charset=utf-8");
-    } else if (fmt === "json") {
-      const all = books();
-      App.download(base + ".json", JSON.stringify({ manifest: { app: "Library", format: 1, exported: new Date().toISOString(),
-        source: Store.name, count: all.length }, books: all }, null, 1), "application/json");
-    } else if (fmt === "tab") {
-      // tab-separated text: tabs and line breaks inside values become spaces
-      const cell = v => (v == null ? "" : String(v).replace(/[\t\r\n]+/g, " "));
-      const lines = [cols.join("\t"), ...books().map(r => cols.map(c => cell(r[c])).join("\t"))];
-      App.download(base + ".tab", "﻿" + lines.join("\r\n"), "text/tab-separated-values;charset=utf-8");
-    } else if (fmt === "sql") {
-      App.download(base + ".sql", sqlDump(), "application/sql;charset=utf-8");
-    }
-    App.toast(T("Exported: {file}", { file: base + "." + ext }), "ok");
-  }
-
-  /* ---------- import package ---------- */
-
-  const normIsbn = v => String(v || "").replace(/[^0-9Xx]/g, "").toUpperCase();
-
-  async function readPackage(file) {
-    if (/\.json$/i.test(file.name)) {
-      const j = JSON.parse(await file.text());
-      return { manifest: j.manifest || {}, books: j.books || j, covers: [], token: null };
-    }
-    if (Store.mode !== "server") throw new Error(T("Importing a .zip package (with covers) needs the local server (start.command)."));
-    const r = await fetch(Store.apiUrl("api/package/open"), { method: "POST", body: new Uint8Array(await file.arrayBuffer()) });
-    const j = await r.json();
-    if (!r.ok) throw new Error(j.error || r.status);
-    return j;
-  }
-
-  async function dropPackage(pkg, map = {}) {
-    if (!pkg.token) return 0;
-    const r = await fetch(Store.apiUrl("api/package/covers"), { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ token: pkg.token, map }) });
-    return (await r.json()).placed || 0;
-  }
-
-  async function importPackage(file) {
-    let pkg;
-    try { pkg = await readPackage(file); }
-    catch (e) { App.toast(T("Cannot read the package: {error}", { error: e.message }), "error"); return; }
-    if (!Array.isArray(pkg.books) || !pkg.books.length) { App.toast(T("The package has no books."), "error"); await dropPackage(pkg); return; }
-
-    const cols = Store.q("PRAGMA table_info(books)").map(r => r.name).filter(c => c !== "pu_id");
-    const byIsbn = new Map();
-    for (const r of Store.q("SELECT pu_id, pu_isbn FROM books WHERE COALESCE(pu_isbn,'')<>''")) byIsbn.set(normIsbn(r.pu_isbn), r.pu_id);
-    const dups = pkg.books.filter(b => normIsbn(b.pu_isbn) && byIsbn.has(normIsbn(b.pu_isbn))).length;
-    const m = pkg.manifest || {};
-    $("#impInfo").innerHTML = T("{n} book(s)", { n: `<b>${pkg.books.length}</b>` }) +
-      (pkg.covers.length ? " " + T("and {n} cover(s)", { n: `<b>${pkg.covers.length}</b>` }) : "") +
-      (m.source ? " " + T("from {db}", { db: `<code>${esc(m.source)}</code>` }) : "") +
-      (m.exported ? ", " + T("exported {date}", { date: esc(App.fmtDate(m.exported)) }) : "") + ".";
-    $("#impDups").hidden = !dups;
-    $("#impDupText").textContent = T("{n} of them have an ISBN that is already in this library:", { n: dups });
-    $("#impDlg").showModal();
-
-    const go = await new Promise(res => {
-      $("#impCancel").onclick = () => { $("#impDlg").close(); res(false); };
-      $("#impForm").onsubmit = e => { e.preventDefault(); $("#impDlg").close(); res(true); };
-      $("#impDlg").oncancel = () => res(false);
-    });
-    if (!go) { await dropPackage(pkg); return; }
-
-    const mode = $("input[name=impMode]:checked").value;
-    const map = {};
-    let added = 0, updated = 0, skipped = 0;
-    try {
-      Store.tx(() => {
-        for (const b of pkg.books) {
-          const use = cols.filter(c => c in b);
-          const existing = byIsbn.get(normIsbn(b.pu_isbn));
-          let id;
-          if (existing && mode === "skip") { skipped++; continue; }
-          if (existing && mode === "update") {
-            Store.run(`UPDATE books SET ${use.map(c => c + "=?").join(", ")} WHERE pu_id=?`, [...use.map(c => b[c]), existing]);
-            id = existing;
-            updated++;
-          } else {
-            Store.run(`INSERT INTO books (${use.join(", ")}) VALUES (${use.map(() => "?").join(", ")})`, use.map(c => b[c]));
-            id = Store.q("SELECT last_insert_rowid() AS id")[0].id;
-            added++;
-          }
-          if (b.pu_id != null) map[b.pu_id] = id;
-          Store.run("DELETE FROM tags_reference WHERE tags_ref_book=?", [id]);
-          for (const t of App.splitTags(b.pu_tags)) Store.run("INSERT INTO tags_reference (tags_ref_book, tags_ref_key) VALUES (?, ?)", [id, t]);
-        }
-      });
-    } catch (e) { App.toast(T("Import failed: {error}", { error: e.message }), "error"); await dropPackage(pkg); return; }
-    if (!(await App.commit())) { await dropPackage(pkg); return; }
-    let placed = 0;
-    try { placed = await dropPackage(pkg, map); } catch { /* covers are optional */ }
-    const msg = [T("{n} added", { n: added }), updated ? T("{n} updated", { n: updated }) : "",
-      skipped ? T("{n} skipped", { n: skipped }) : "", placed ? T("{n} cover(s)", { n: placed }) : ""]
-      .filter(Boolean).join(", ");
-    $("#pkgResult").innerHTML = "✓ " + T("Package imported: {result}.", { result: esc(msg) }) + ` <a href="index.html">${T("Open the collection")}</a>`;
-    App.toast(T("Package imported: {result}.", { result: msg }), "ok");
-    await renderInfo();
-  }
-
   /* ---------- databases ---------- */
 
   async function renderDatabases() {
     if (Store.mode !== "server") {
-      $("#databases").innerHTML = `<h3>${T("Databases")}</h3><p class="muted small">${T("Several databases need the local server: start the app with start.command.")}</p>`;
+      $("#databases").innerHTML = `<h3>${T("Database management")}</h3><p class="muted small">${T("Several databases need the local server: start the app with start.command.")}</p>`;
       return;
     }
     let list;
     try { list = await App.databases(); }
-    catch (e) { $("#dbTable tbody").innerHTML = `<tr><td colspan="4" class="error-text">${esc(e.message)}</td></tr>`; return; }
+    catch (e) { $("#dbTable tbody").innerHTML = `<tr><td colspan="5" class="error-text">${esc(e.message)}</td></tr>`; return; }
     $("#dbTable tbody").innerHTML = list.databases.map(d => `
       <tr data-alias="${esc(d.alias)}">
         <td><b>${esc(d.alias)}</b> ${d.active ? `<span class="badge ok">${T("active")}</span>` : ""}</td>
-        <td class="muted"><code>${esc(d.path)}</code>${d.exists ? "" : ` <span class="badge warn">${T("missing")}</span>`}</td>
-        <td class="num">${d.books ?? ""}</td>
-        <td class="muted small">${backupWhere(d)}</td>
         <td class="actions">
-          ${d.active ? "" : `<button class="btn small" data-db="switch" ${d.exists ? "" : "disabled"}>${T("Open")}</button>`}
+          <button class="btn small${d.active ? " away" : ""}" data-db="switch" ${d.exists && !d.active ? "" : "disabled"}>${T("Open")}</button>
           <button class="btn small" data-db="rename">${T("Rename")}</button>
           ${d.active ? "" : `<button class="btn small danger" data-db="remove" title="${T("Remove from the list (the file is kept)")}">${T("Remove")}</button>`}
         </td>
+        <td class="muted"><code>${esc(d.path)}</code>${d.exists ? "" : ` <span class="badge warn">${T("missing")}</span>`}</td>
+        <td class="num">${d.books ?? ""}</td>
+        <td class="muted small">${backupWhere(d)}</td>
       </tr>`).join("");
   }
 
@@ -420,7 +275,7 @@
   async function dbAction(body) {
     const r = await fetch("api/databases", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const j = await r.json();
-    if (!r.ok) throw new Error(j.error || r.status);
+    if (!r.ok) throw new Error(j.error ? T(j.error, j.vars) : r.status);
     return j;
   }
 
@@ -433,13 +288,13 @@
       try {
         if (b.dataset.db === "switch") { await App.switchDatabase(alias); return; }
         if (b.dataset.db === "rename") {
-          const n = (prompt(T("New alias for \"{v}\":", { v: alias }), alias) || "").trim();
+          const n = await App.askText(T("New alias for \"{v}\":", { v: alias }), alias);
           if (!n || n === alias) return;
           await dbAction({ action: "edit", alias, newAlias: n });
           if (alias === Store.alias) { location.reload(); return; }
         }
         if (b.dataset.db === "remove") {
-          if (!confirm(T("Remove \"{v}\" from the list?", { v: alias }) + "\n\n" + T("The database file, its covers and backups are not deleted."))) return;
+          if (!(await App.sure(T("Remove \"{v}\" from the list?", { v: alias }), T("The database file, its covers and backups are not deleted."), T("Remove"), true))) return;
           await dbAction({ action: "remove", alias });
         }
         await renderDatabases();
@@ -448,6 +303,16 @@
     });
     const note = (html, kind = "muted") => { $("#dbNote").className = "small " + kind; $("#dbNote").innerHTML = html; };
     const baseName = p => p.split(/[\\/]/).pop().replace(/\.(sqlite3?|db)$/i, "");
+    $("#dbNew").addEventListener("click", async () => {
+      const made = await App.newDatabase(dbAction);
+      if (!made) return;
+      if (made.open) {
+        try { await App.switchDatabase(made.alias); return; } catch (err) { App.toast(err.message, "error"); }
+      }
+      note("✓ " + T("\"{v}\" created: {file}", { v: esc(made.alias), file: `<code>${esc(made.file)}</code>` }), "ok-text");
+      await renderDatabases();
+      App.renderDbSwitch();
+    });
     let aliasTouched = false;
     $("#dbAlias").addEventListener("input", () => { aliasTouched = true; });
     const setPath = p => {
@@ -459,9 +324,8 @@
     };
     $("#dbPath").addEventListener("change", () => setPath($("#dbPath").value.trim()));
 
-    // file browser in the page: the local server lists the folders of this computer
+    // file selector in the page (js/file_selector.js): the local server lists the folders of this computer
     $("#dbPickOpen").addEventListener("click", async () => { const p = await App.browseFile("open"); if (p) setPath(p); });
-    $("#dbPickNew").addEventListener("click", async () => { const p = await App.browseFile("new"); if (p) setPath(p); });
 
     $("#dbForm").addEventListener("submit", async e => {
       e.preventDefault();
@@ -470,8 +334,8 @@
       try {
         let j = await dbAction({ action: "attach", alias, path });
         if (j.needsInit) {
-          if (!confirm(T("This SQLite file has no Library tables (it has: {tables}).", { tables: j.tables.join(", ") }) + "\n\n" +
-            T("Create the Library tables in it? Its existing tables are not changed."))) { note(T("Not added.")); return; }
+          if (!(await App.sure(T("Create the Library tables?"), T("This SQLite file has no Library tables (it has: {tables}).", { tables: j.tables.join(", ") }) + "\n\n" +
+            T("Create the Library tables in it? Its existing tables are not changed."), T("Create the tables")))) { note(T("Not added.")); return; }
           j = await dbAction({ action: "attach", alias, path, init: true });
         }
         const vars = { v: esc(alias), file: `<code>${esc(j.path)}</code>` };
@@ -480,7 +344,7 @@
         aliasTouched = false;
         await renderDatabases();
         App.renderDbSwitch();
-        if (confirm(T("Open \"{v}\" now?", { v: alias }))) await App.switchDatabase(alias);
+        if (await App.sure(T("Open \"{v}\" now?", { v: alias }), "", T("Open"))) await App.switchDatabase(alias);
       } catch (err) { note(esc(err.message), "error-text"); }
     });
   }
@@ -543,8 +407,8 @@
     $("#trLang").innerHTML = langs.map(c => `<option value="${c}">${esc(I18N.name(c))} (${c})</option>`).join("");
     tr.code = langs.includes(I18N.lang) ? I18N.lang : langs[0];
     $("#trLang").value = tr.code;
-    $("#trLang").addEventListener("change", () => {
-      if (Object.keys(tr.edits).length && !confirm(T("A window is open in this page. Change the language anyway? Unsaved changes are lost."))) {
+    $("#trLang").addEventListener("change", async () => {
+      if (Object.keys(tr.edits).length && !(await App.sure(T("Change the language?"), T("The changes that were not saved are lost."), T("Change the language"), true))) {
         $("#trLang").value = tr.code;
         return;
       }
@@ -581,7 +445,7 @@
         App.toast(T("Translation saved. Reload the pages to see it everywhere."), "ok");
       } catch (err) { trMsg(T("The translation could not be saved: {error}", { error: esc(err.message) }), "error-text"); }
     });
-    window.addEventListener("beforeunload", e => { if (Object.keys(tr.edits).length) { e.preventDefault(); e.returnValue = ""; } });
+    App.unsaved = () => Object.keys(tr.edits).length > 0;
     trRender();
   }
 
@@ -589,7 +453,8 @@
     setupTranslation();
     await renderDatabases();
     wireDatabases();
-    if (/^#(databases|translation)$/.test(location.hash)) setTimeout(() => $(location.hash).scrollIntoView({ block: "start" }), 50);
+    await App.digital.setupSettings();
+    if (/^#(databases|digital|translation)$/.test(location.hash)) setTimeout(() => $(location.hash).scrollIntoView({ block: "start" }), 50);
     $("#p_rows").value = Store.param("SHOW_RECORDS", "80");
     await renderInfo();
     renderParams();
@@ -605,18 +470,20 @@
 
     await setupBackup();
 
-    $("#btnExport").addEventListener("click", () => exportAs($("#expFormat").value));
+    if (Store.mode === "server") {
+      App.$$("[data-server]").forEach(x => { x.hidden = false; });
+    }
+    $("#btnImport").addEventListener("click", async () => { if (await App.importData()) await renderInfo(); });
 
     $("#fileImport").addEventListener("change", async e => {
       const file = e.target.files[0];
       e.target.value = "";
       if (!file) return;
       const warn = Store.mode === "server"
-        ? T("Replace {db} with the file \"{file}\"?", { db: `${Store.folder}/${Store.name}`, file: file.name }) + "\n\n" +
-          T("A backup of the current file is made in {dir}.", { dir: `${Store.folder}/backups/` })
+        ? T("Replace {db} with the file \"{file}\"?", { db: `${Store.folder}/${Store.name}`, file: file.name }) + "\n\n" + T("A backup of the current file is made in {dir}.", { dir: `${Store.folder}/backups/` })
         : T("Replace the current database with the file \"{file}\"?", { file: file.name }) + "\n\n" +
           T("Export first if you want to keep the current one.");
-      if (!confirm(warn)) return;
+      if (!(await App.sure(T("Restore a backup?"), warn, T("Replace the database"), true))) return;
       try {
         await Store.replaceWith(new Uint8Array(await file.arrayBuffer()));
         App.toast(T("Database imported."), "ok");
@@ -624,16 +491,10 @@
       } catch (err) { App.toast(err.message, "error"); }
     });
 
-    $("#pkgImport").addEventListener("change", e => {
-      const file = e.target.files[0];
-      e.target.value = "";
-      if (file) importPackage(file);
-    });
-
     $("#btnForget").addEventListener("click", async () => {
       const st = await Store.browserState();
       const extra = st && st.dirty ? "\n\n" + T("WARNING: there are changes that were never exported and will be lost.") : "";
-      if (!confirm(T("Delete the copy of the database stored in this browser?") + extra)) return;
+      if (!(await App.sure(T("Delete the copy of the database stored in this browser?"), extra.trim(), T("Delete"), true))) return;
       await Store.forgetBrowserCopy();
       location.reload();
     });

@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="pt" data-l="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gabo - Manual</title>
+<meta name="description" content="Gabo: guia de utilização / user guide.">
+<link rel="icon" type="image/png" href="favicon.png">
+<style>
+  :root { --bg: #1b1d2a; --panel: #222534; --panel2: #2a2d3e; --text: #e9e9ee; --muted: #9a9cab; --line: #353849; --accent: #ee6c2f; --yellow: #ffc814; }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 "Fira Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  html[data-l="pt"] [lang="en"], html[data-l="en"] [lang="pt"] { display: none !important; }
+  .wrap { max-width: 1160px; margin: 0 auto; padding: 0 24px; }
+  header.top { position: sticky; top: 0; z-index: 5; background: rgba(27, 29, 42, .92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+  header.top .wrap { display: flex; align-items: center; gap: 18px; height: 60px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 21px; color: var(--text); }
+  .brand img { width: 32px; height: 32px; }
+  .brand small { font-weight: 500; font-size: 13px; color: var(--muted); }
+  nav { display: flex; gap: 18px; margin-left: auto; font-size: 14.5px; }
+  nav a { color: var(--muted); }
+  nav a:hover { color: var(--text); text-decoration: none; }
+  .lang { display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .lang button { background: none; border: 0; color: var(--muted); padding: 4px 10px; font: inherit; font-size: 13px; cursor: pointer; }
+  html[data-l="pt"] .lang [data-set="pt"], html[data-l="en"] .lang [data-set="en"] { background: var(--accent); color: #fff; }
+  .hero { padding: 64px 0 40px; display: grid; grid-template-columns: 1fr 1.25fr; gap: 40px; align-items: center; }
+  .hero h1 { font-size: 46px; line-height: 1.1; margin: 0 0 14px; }
+  .hero h1 span { color: var(--accent); }
+  .hero p.lead { font-size: 19px; color: #cfd0d8; margin: 0 0 24px; }
+  .hero .tribute { font-size: 14px; color: var(--muted); font-style: italic; margin-top: 18px; }
+  .btns { display: flex; flex-wrap: wrap; gap: 10px; }
+  .btn { display: inline-block; padding: 10px 18px; border-radius: 8px; font-weight: 600; border: 1px solid var(--line); color: var(--text); background: var(--panel); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn:hover { text-decoration: none; filter: brightness(1.1); }
+  .shot { border-radius: 10px; border: 1px solid var(--line); box-shadow: 0 18px 50px rgba(0,0,0,.45); width: 100%; display: block; }
+  section { padding: 48px 0; border-top: 1px solid var(--line); }
+  h2 { font-size: 30px; margin: 0 0 8px; }
+  h2 + p.sub { color: var(--muted); margin: 0 0 28px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; }
+  .card h3 { margin: 0 0 8px; font-size: 17px; display: flex; align-items: center; gap: 8px; }
+  .card h3 i { font-style: normal; font-size: 20px; }
+  .card ul { margin: 0; padding-left: 18px; color: #cfd0d8; font-size: 14.5px; }
+  .card li { margin: 3px 0; }
+  .gallery { display: grid; grid-template-columns: repeat(2, 1fr); gap: 22px; }
+  figure { margin: 0; }
+  figure img { cursor: zoom-in; }
+  figcaption { color: var(--muted); font-size: 14px; margin-top: 8px; text-align: center; }
+  .steps { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; }
+  .steps .card ol { margin: 0; padding-left: 20px; color: #cfd0d8; font-size: 14.5px; }
+  code { background: var(--panel2); padding: 1px 6px; border-radius: 4px; font-size: 13.5px; color: #ffd9c4; }
+  pre { background: #12131c; border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; overflow-x: auto; font-size: 13.5px; line-height: 1.5; }
+  pre code { background: none; padding: 0; color: #e9e9ee; }
+  .note { border-left: 3px solid var(--yellow); background: var(--panel); padding: 10px 14px; border-radius: 0 8px 8px 0; color: #cfd0d8; font-size: 14.5px; margin: 16px 0 0; }
+  footer { padding: 32px 0 48px; color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); }
+  .zoom { position: fixed; inset: 0; background: rgba(0,0,0,.88); display: none; place-items: center; z-index: 20; cursor: zoom-out; padding: 20px; }
+  .zoom img { max-width: 100%; max-height: 100%; border-radius: 8px; }
+  .zoom.on { display: grid; }
+  @media (max-width: 900px) {
+    .hero { grid-template-columns: 1fr; padding-top: 36px; }
+    .hero h1 { font-size: 36px; }
+    .gallery { grid-template-columns: 1fr; }
+    nav { display: none; }
+  }
+
+  .manual { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 48px; align-items: start; }
+  .toc { position: sticky; top: 76px; padding: 32px 0; font-size: 14.5px; }
+  .toc ol { list-style: none; margin: 0; padding: 0; }
+  .toc a { display: block; padding: 5px 0; color: var(--muted); }
+  .toc a:hover { color: var(--text); text-decoration: none; }
+  .manual section { padding: 36px 0; scroll-margin-top: 60px; }
+  .manual section:first-of-type { border-top: 0; }
+  .manual h1 { font-size: 38px; line-height: 1.15; margin: 32px 0 6px; }
+  .manual h2 { margin-bottom: 16px; font-size: 26px; }
+  .manual .shot { margin: 0 0 20px; cursor: zoom-in; }
+  .manual li, .manual dd { margin-bottom: 7px; }
+  .manual dt { font-weight: 600; margin-top: 14px; }
+  .manual dd { margin-left: 0; color: #cfd0d8; }
+  .manual table { border-collapse: collapse; width: 100%; }
+  .manual th, .manual td { text-align: left; vertical-align: top; padding: 8px 12px 8px 0; border-bottom: 1px solid var(--line); }
+  .manual th { color: var(--muted); font-weight: 600; font-size: 14px; }
+  kbd { background: var(--panel2); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 1px 6px; font: 13px/1.4 inherit; font-family: inherit; white-space: nowrap; }
+  code { overflow-wrap: anywhere; }
+  @media (max-width: 900px) { .manual { display: block; } .toc { position: static; padding: 20px 0 0; } }
+  @media print { header.top, .toc, .zoom { display: none; } body { background: #fff; color: #000; } .manual { display: block; } .manual dd { color: #000; } .shot { box-shadow: none; max-width: 14cm; } section { break-inside: avoid; } }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="index.html"><img src="bee-dark.png" alt="">Gabo <small>Manual</small></a>
+    <nav>
+      <a href="index.html"><span lang="pt">Página do projecto</span><span lang="en">Project page</span></a>
+      <a href="../"><span lang="pt">Código no GitHub</span><span lang="en">Code on GitHub</span></a>
+    </nav>
+    <div class="lang"><button data-set="pt">PT</button><button data-set="en">EN</button></div>
+  </div>
+</header>
+
+<main class="wrap manual">
+  <aside class="toc">
+    <ol>
+      <li><a href="#start"><span lang="pt">Começar</span><span lang="en">Getting started</span></a></li>
+      <li><a href="#collection"><span lang="pt">Colecção: procurar e escolher</span><span lang="en">Collection: search and select</span></a></li>
+      <li><a href="#book"><span lang="pt">A ficha do livro</span><span lang="en">The book window</span></a></li>
+      <li><a href="#ebooks"><span lang="pt">Gestão eBooks: acrescentar ficheiros</span><span lang="en">Manage eBooks: adding files</span></a></li>
+      <li><a href="#approved"><span lang="pt">Gestão eBooks: os aprovados</span><span lang="en">Manage eBooks: the approved ones</span></a></li>
+      <li><a href="#save"><span lang="pt">Guardar ePubs numa pasta</span><span lang="en">Saving ePubs to a folder</span></a></li>
+      <li><a href="#export"><span lang="pt">Exportar e importar</span><span lang="en">Exporting and importing</span></a></li>
+      <li><a href="#databases"><span lang="pt">Bases de dados</span><span lang="en">Databases</span></a></li>
+      <li><a href="#backup"><span lang="pt">Cópias de segurança</span><span lang="en">Backups</span></a></li>
+      <li><a href="#more"><span lang="pt">Listas, estatísticas, arrumação e impressão</span><span lang="en">Lists, statistics, storage and printing</span></a></li>
+      <li><a href="#both"><span lang="pt">O mesmo Gabo no Mac e no Windows</span><span lang="en">The same Gabo on Mac and Windows</span></a></li>
+      <li><a href="#keys"><span lang="pt">Teclas</span><span lang="en">Keys</span></a></li>
+      <li><a href="#problems"><span lang="pt">Quando algo corre mal</span><span lang="en">When something goes wrong</span></a></li>
+    </ol>
+  </aside>
+  <div>
+    <h1><span lang="pt">Guia de utilização</span><span lang="en">User guide</span></h1>
+    <p class="tribute" style="color:var(--muted)"><span lang="pt">Gabo 1.6 · As imagens são de uma biblioteca de demonstração.</span><span lang="en">Gabo 1.6 · The pictures show a demonstration library, with the screens in Portuguese.</span></p>
+
+    <section id="start">
+      <h2><span lang="pt">Começar</span><span lang="en">Getting started</span></h2>
+      <div lang="pt">
+<p>O Gabo é uma pasta: não se instala. Precisa do Python 3.9 ou mais recente e de um navegador actual.</p>
+<table><tr><th>Sistema</th><th>Como abrir</th></tr>
+<tr><td>Mac</td><td>Duplo clique em <code>start.command</code>. Da primeira vez, se o macOS não deixar: botão direito → <i>Abrir</i>.</td></tr>
+<tr><td>Windows 10/11</td><td>Instale o Python de <a href="https://www.python.org/downloads/">python.org</a>, marcando <i>Add python.exe to PATH</i>, e faça duplo clique em <code>start.bat</code>.</td></tr>
+<tr><td>Linux</td><td><code>python3 server.py</code></td></tr></table>
+<p>O navegador abre em <code>http://127.0.0.1:8765</code>. A janela preta que fica aberta é o servidor: feche o Gabo com o botão ⏻, em cima à direita.</p>
+<p>No primeiro arranque é criada uma biblioteca vazia. Precisa de Internet só nessa altura, para o sql.js e as letras.</p>
+<p>Em cima, da esquerda para a direita: o menu, o botão da cópia de segurança (fica laranja quando há alterações sem cópia), imprimir, colunas, a base de dados aberta, o estado, o idioma (PT/EN), desligar e o tema claro ou escuro.</p>
+      </div>
+      <div lang="en">
+<p>Gabo is a folder: there is nothing to install. It needs Python 3.9 or later and a current browser.</p>
+<table><tr><th>System</th><th>How to open it</th></tr>
+<tr><td>Mac</td><td>Double-click <code>start.command</code>. The first time, if macOS refuses: right-click → <i>Open</i>.</td></tr>
+<tr><td>Windows 10/11</td><td>Install Python from <a href="https://www.python.org/downloads/">python.org</a>, ticking <i>Add python.exe to PATH</i>, and double-click <code>start.bat</code>.</td></tr>
+<tr><td>Linux</td><td><code>python3 server.py</code></td></tr></table>
+<p>The browser opens at <code>http://127.0.0.1:8765</code>. The black window that stays open is the server: close Gabo with the ⏻ button, at the top right.</p>
+<p>The first start makes an empty library. The Internet is needed only then, for sql.js and the fonts.</p>
+<p>At the top, from left to right: the menu, the backup button (orange when there are changes without a backup), print, columns, the open database, the status, the language (PT/EN), power off and the light or dark theme.</p>
+      </div>
+    </section>
+
+    <section id="collection">
+      <h2><span lang="pt">Colecção: procurar e escolher</span><span lang="en">Collection: search and select</span></h2>
+      <img class="shot" src="screenshots/collection.png" alt="" loading="lazy">
+      <div lang="pt">
+<ul><li><b>Procurar:</b> escreva na caixa de pesquisa (tecla <kbd>/</kbd>). Em <b>Pesquisar em</b> escolhe onde: título, autor, etiquetas ou outros campos. O ISBN é sempre pesquisado.</li>
+<li><b>Ver só alguns:</b> clique num autor, tipo, localização, série, colecção, ano ou etiqueta da lista. <b>Físicos e digitais</b> aparece quando há livros digitais.</li>
+<li><b>O ✕ da pesquisa</b> limpa a pesquisa, todos os filtros e as marcas.</li>
+<li><b>Colunas:</b> o botão das colunas, em cima, escolhe as que aparecem. Clique no nome de uma coluna para ordenar.</li>
+<li><b>Vários livros:</b> marque-os e use <b>Editar seleccionados…</b>, <b>Substituir nos títulos…</b> ou <b>Apagar seleccionados</b>. As marcas ficam quando muda a pesquisa; só saem com o ✕ ou com <b>Limpar selecção</b>.</li></ul>
+      </div>
+      <div lang="en">
+<ul><li><b>Search:</b> type in the search box (key <kbd>/</kbd>). <b>Search in</b> chooses where: title, author, tags or other fields. The ISBN is always searched.</li>
+<li><b>See only some:</b> click an author, type, location, series, collection, year or tag in the list. <b>Physical and digital</b> shows when there are digital books.</li>
+<li><b>The ✕ of the search</b> clears the search, all the filters and the ticks.</li>
+<li><b>Columns:</b> the columns button, at the top, chooses the ones shown. Click the name of a column to sort by it.</li>
+<li><b>Several books:</b> tick them and use <b>Edit selected…</b>, <b>Replace in titles…</b> or <b>Delete selected</b>. The ticks stay when the search changes; only the ✕ or <b>Clear selection</b> takes them away.</li></ul>
+      </div>
+    </section>
+
+    <section id="book">
+      <h2><span lang="pt">A ficha do livro</span><span lang="en">The book window</span></h2>
+      <img class="shot" src="screenshots/book-form.png" alt="" loading="lazy">
+      <div lang="pt">
+<ul><li><b>+ Novo</b> abre uma ficha vazia. <b>+ ISBN / Wook</b> preenche-a a partir do ISBN ou da ligação da página do livro na wook.pt.</li>
+<li><b>Preencher da wook.pt</b> completa só os campos vazios e a capa, pelo ISBN. Nada é guardado antes de carregar em Guardar.</li>
+<li><b>Capa:</b> <b>Alterar…</b>, ou arraste uma imagem para cima dela.</li>
+<li><b>Listas:</b> escreva as primeiras letras. O primeiro que começa assim fica destacado e <kbd>Tab</kbd> preenche-o e passa ao campo seguinte. <kbd>↓</kbd> <kbd>↑</kbd> escolhem outro. <kbd>Esc</kbd> fica com o que escreveu.</li>
+<li><b>Andar pelos livros:</b> « ‹ › » ou as teclas <kbd>←</kbd> e <kbd>→</kbd>. Se houver alterações por guardar, o Gabo pergunta.</li>
+<li>Em baixo à esquerda está o caminho completo do ficheiro, quando o livro é digital.</li></ul>
+      </div>
+      <div lang="en">
+<ul><li><b>+ New</b> opens an empty record. <b>+ ISBN / Wook</b> fills it in from the ISBN or from the link of the book's page on wook.pt.</li>
+<li><b>Fill from wook.pt</b> completes only the empty fields and the cover, using the ISBN. Nothing is saved until you press Save.</li>
+<li><b>Cover:</b> <b>Change…</b>, or drag a picture onto it.</li>
+<li><b>Lists:</b> type the first letters. The first one that starts like that is highlighted, and <kbd>Tab</kbd> fills it in and goes to the next field. <kbd>↓</kbd> <kbd>↑</kbd> choose another. <kbd>Esc</kbd> keeps what you typed.</li>
+<li><b>Go through the books:</b> « ‹ › » or the keys <kbd>←</kbd> and <kbd>→</kbd>. If something is not saved, Gabo asks.</li>
+<li>At the bottom left is the full path of the file, when the book is digital.</li></ul>
+      </div>
+    </section>
+
+    <section id="ebooks">
+      <h2><span lang="pt">Gestão eBooks: acrescentar ficheiros</span><span lang="en">Manage eBooks: adding files</span></h2>
+      <img class="shot" src="screenshots/ebooks-buffer.png" alt="" loading="lazy">
+      <div lang="pt">
+<p>Aceita EPUB, MOBI, AZW3, PDF, DOCX, DOC, ODT, RTF, TXT e DjVu. <b>Os seus ficheiros originais são só lidos, nunca alterados.</b></p>
+<ol><li><b>+ Ficheiros…</b> ou <b>+ Pasta…</b>: os ficheiros são lidos e ficam em espera. O título, autor, ano, série e capa vêm do próprio ficheiro, quando ele os tem.</li>
+<li><b>Dados comuns…</b>: marque vários e preencha o que têm em comum. <b>Aplicar a todos</b> escreve só o que alterou.</li>
+<li>Clique num título para tratar um de cada vez. <kbd>Enter</kbd> é <b>Guardar e seguinte</b>.</li>
+<li><b>Aprovar e copiar</b>: os livros entram na colecção e os ficheiros são copiados, com o nome novo, para a pasta escolhida em Definições. Cada cópia é comparada com o original.</li></ol>
+<p>Se já tiver o livro em papel, há um aviso, mas os dois ficam separados. Se o mesmo ficheiro já lá estiver, é marcado como duplicado e não é copiado.</p>
+      </div>
+      <div lang="en">
+<p>It takes EPUB, MOBI, AZW3, PDF, DOCX, DOC, ODT, RTF, TXT and DjVu. <b>Your original files are only read, never changed.</b></p>
+<ol><li><b>+ Files…</b> or <b>+ Folder…</b>: the files are read and wait in the buffer. The title, author, year, series and cover come from the file itself, when it has them.</li>
+<li><b>Common data…</b>: tick several and fill in what they have in common. <b>Apply to all</b> writes only what you changed.</li>
+<li>Click a title to do one at a time. <kbd>Enter</kbd> is <b>Save and next</b>.</li>
+<li><b>Approve and copy</b>: the books go into the collection and the files are copied, with their new name, to the folder chosen in Settings. Each copy is compared with the original.</li></ol>
+<p>If you also have the book on paper there is a warning, but the two stay apart. If the same file is already there, it is marked as a duplicate and is not copied.</p>
+      </div>
+    </section>
+
+    <section id="approved">
+      <h2><span lang="pt">Gestão eBooks: os aprovados</span><span lang="en">Manage eBooks: the approved ones</span></h2>
+      <img class="shot" src="screenshots/ebooks-approved.png" alt="" loading="lazy">
+      <div lang="pt">
+<p>Escolha <i>Aprovados</i> na lista em cima.</p>
+<ul><li>Clique no título para abrir a ficha. Na Colecção, clique em <i>EPUB</i> ao lado do título para abrir o livro no programa do computador.</li>
+<li><b>Dados comuns…</b> altera os livros dos ficheiros marcados.</li>
+<li><b>Preencher da wook.pt</b> abre o livro e preenche os campos vazios. Confirme e guarde: volta ao mesmo sítio.</li>
+<li><b>Mudar o nome das cópias…</b> dá às cópias o nome do modelo escolhido em Definições.</li>
+<li><b>Remover</b> tira o ficheiro da colecção. O livro fica, e o Gabo pergunta se quer apagar também a cópia.</li></ul>
+<p><b>Onde ficam os ficheiros:</b> em Definições → ePub, uma pasta, uma partilha de rede ou um servidor FTP. Com <b>Manter os ficheiros onde estão</b> nada é copiado: o Gabo só guarda o caminho.</p>
+      </div>
+      <div lang="en">
+<p>Choose <i>Approved</i> in the list at the top.</p>
+<ul><li>Click the title to open the record. In the Collection, click <i>EPUB</i> next to the title to open the book in the computer's own program.</li>
+<li><b>Common data…</b> changes the books of the ticked files.</li>
+<li><b>Fill from wook.pt</b> opens the book and fills in the empty fields. Check and save: you come back to the same place.</li>
+<li><b>Rename the copies…</b> gives the copies the name of the pattern chosen in Settings.</li>
+<li><b>Remove</b> takes the file out of the collection. The book stays, and Gabo asks whether to delete the copy too.</li></ul>
+<p><b>Where the files go:</b> in Settings → ePub, a folder, a network share or an FTP server. With <b>Keep the files where they are</b> nothing is copied: Gabo only keeps the path.</p>
+      </div>
+    </section>
+
+    <section id="save">
+      <h2><span lang="pt">Guardar ePubs numa pasta</span><span lang="en">Saving ePubs to a folder</span></h2>
+      <img class="shot" src="screenshots/save-epubs.png" alt="" loading="lazy">
+      <div lang="pt">
+<p>Para levar os livros para um tablet ou uma pen. O botão <b>Guardar ePubs</b> aparece na Colecção quando a lista tem ePubs. Copia só os ficheiros, sem zip.</p>
+<ul><li><b>ePub ou PDF:</b> em PDF escolhe o <b>Tamanho da página</b> (A5, A4 ou Letter). A conversão demora um pouco em cada livro e precisa do <a href="#problems">WeasyPrint</a>.</li>
+<li><b>Estrutura:</b> cada uma das cinco listas é uma pasta. O <b>-</b> não é uma pasta: junta o anterior ao seguinte. Autor, Série, Nº na série, <b>-</b> e o nome Título dão <code>Arthur Conan Doyle/Sherlock Holmes/04 - As Memórias de Sherlock Holmes.epub</code>.</li>
+<li>Os três primeiros ficheiros mostram como vai ficar. O que um livro não tem é deixado de fora.</li>
+<li><b>Acrescentar modelo</b> guarda a estrutura; <b>Tornar predefinido</b> faz com que seja a primeira a aparecer.</li></ul>
+<p>Nada na pasta é substituído. Um ficheiro igual que já lá esteja não é copiado outra vez.</p>
+      </div>
+      <div lang="en">
+<p>To take the books to a tablet or a USB stick. The <b>Save ePubs</b> button shows in the Collection when the list has ePubs. It copies only the files, with no zip.</p>
+<ul><li><b>ePub or PDF:</b> for PDF you choose the <b>Page size</b> (A5, A4 or Letter). Converting takes a while for each book and needs <a href="#problems">WeasyPrint</a>.</li>
+<li><b>Structure:</b> each of the five lists is a folder. The <b>-</b> is not a folder: it joins the one before to the one after. Author, Series, No. in series, <b>-</b> and the name Title give <code>Arthur Conan Doyle/Sherlock Holmes/04 - As Memórias de Sherlock Holmes.epub</code>.</li>
+<li>The first three files show how it will be. What a book does not have is left out.</li>
+<li><b>Add model</b> keeps the structure; <b>Make it the default</b> makes it the first one shown.</li></ul>
+<p>Nothing in the folder is replaced. An identical file that is already there is not copied again.</p>
+      </div>
+    </section>
+
+    <section id="export">
+      <h2><span lang="pt">Exportar e importar</span><span lang="en">Exporting and importing</span></h2>
+      <img class="shot" src="screenshots/export.png" alt="" loading="lazy">
+      <div lang="pt">
+<p>Há um só formato: um <code>.zip</code> com <b>tudo</b> o que os livros têm (dados, capas, ficheiros digitais, prateleiras e listas), chamado <code>{base de dados}_{autor}</code>.</p>
+<ul><li><b>Exportar Dados</b>, na Colecção: exporta os livros marcados da lista, ou toda a lista.</li>
+<li><b>Importar Dados…</b>, em Definições: acrescenta à base de dados aberta um ou vários <code>.zip</code>, ou a pasta descompactada.</li>
+<li>Se alguns livros já existirem, escolhe: <b>Ignorá-los</b>, <b>Actualizar os meus registos</b> ou <b>Adicioná-los na mesma</b>.</li>
+<li>Se interromper a importação, nada fica importado.</li></ul>
+<div class="note"><b>Copiar uma base de dados inteira</b> para outro computador: limpe os filtros, Exportar Dados, leve o <code>.zip</code>; no outro, crie uma base de dados nova, abra-a e use Importar Dados. Os livros mantêm os números.</div>
+      </div>
+      <div lang="en">
+<p>There is one format: a <code>.zip</code> with <b>everything</b> the books have (data, covers, digital files, shelves and lists), called <code>{database}_{author}</code>.</p>
+<ul><li><b>Export Data</b>, in the Collection: exports the ticked books of the list, or the whole list.</li>
+<li><b>Import Data…</b>, in Settings: adds one or several <code>.zip</code>, or the unpacked folder, to the open database.</li>
+<li>If some books are already there, you choose: <b>Skip them</b>, <b>Update my records</b> or <b>Add them anyway</b>.</li>
+<li>If you stop the import, nothing is imported.</li></ul>
+<div class="note"><b>Copying a whole database</b> to another computer: clear the filters, Export Data, take the <code>.zip</code>; on the other one, create a new database, open it and use Import Data. The books keep their numbers.</div>
+      </div>
+    </section>
+
+    <section id="databases">
+      <h2><span lang="pt">Bases de dados</span><span lang="en">Databases</span></h2>
+      <img class="shot" src="screenshots/new-database.png" alt="" loading="lazy">
+      <div lang="pt">
+<ul><li><b>Criar uma nova base de dados…</b>, em Definições: nome, nome do ficheiro, local e confirmar. É feita uma pasta com o ficheiro, as capas (<code>covers</code>) e as cópias (<code>backups</code>).</li>
+<li><b>Adicionar uma base de dados que já existe</b>: escolha o ficheiro <code>.sqlite3</code>.</li>
+<li>Troque de base de dados na lista em cima. Veja sempre qual está aberta antes de apagar ou importar.</li>
+<li><i>Remover</i>, na lista, tira-a só da lista: os ficheiros ficam no disco.</li></ul>
+      </div>
+      <div lang="en">
+<ul><li><b>Create a new database…</b>, in Settings: name, file name, place and confirm. It makes a folder with the file, the covers (<code>covers</code>) and the backups (<code>backups</code>).</li>
+<li><b>Add a database that already exists</b>: choose the <code>.sqlite3</code> file.</li>
+<li>Switch database in the list at the top. Always look at which one is open before you delete or import.</li>
+<li><i>Remove</i>, in the list, only takes it off the list: the files stay on the disk.</li></ul>
+      </div>
+    </section>
+
+    <section id="backup">
+      <h2><span lang="pt">Cópias de segurança</span><span lang="en">Backups</span></h2>
+      <img class="shot" src="screenshots/settings-backup.png" alt="" loading="lazy">
+      <div lang="pt">
+<ul><li>O botão em cima, ou <b>Fazer cópia de segurança</b> em Definições. Com as capas, a cópia é um <code>.zip</code>.</li>
+<li><b>Para onde vão:</b> uma pasta, um servidor FTP ou ambos, para cada base de dados.</li>
+<li><b>Cópia agendada:</b> todos os dias ou todas as semanas, com o Gabo aberto.</li>
+<li><b>Repor uma cópia de segurança…</b> <i>substitui</i> a base de dados aberta por um ficheiro <code>.sqlite3</code>. Antes é feita uma cópia.</li></ul>
+<div class="note">Os ficheiros digitais <b>não</b> vão nas cópias de segurança. Para guardar tudo, incluindo os ePubs, use <a href="#export">Exportar Dados</a>.</div>
+      </div>
+      <div lang="en">
+<ul><li>The button at the top, or <b>Make a backup</b> in Settings. With the covers, the backup is a <code>.zip</code>.</li>
+<li><b>Where they go:</b> a folder, an FTP server or both, for each database.</li>
+<li><b>Scheduled backup:</b> every day or every week, while Gabo is open.</li>
+<li><b>Restore a backup…</b> <i>replaces</i> the open database with a <code>.sqlite3</code> file. A backup is made first.</li></ul>
+<div class="note">The digital files are <b>not</b> in the backups. To keep everything, ePubs included, use <a href="#export">Export Data</a>.</div>
+      </div>
+    </section>
+
+    <section id="more">
+      <h2><span lang="pt">Listas, estatísticas, arrumação e impressão</span><span lang="en">Lists, statistics, storage and printing</span></h2>
+      <img class="shot" src="screenshots/print.png" alt="" loading="lazy">
+      <div lang="pt">
+<ul><li><b>Listas:</b> autores, tipos, editoras, etiquetas… <i>Renomear</i> muda todos os livros que usam o valor. Renomear para um que já existe junta os dois.</li>
+<li><b>Estatísticas:</b> clique num valor para ver os livros.</li>
+<li><b>Arrumação:</b> uma barra por estante, com cada prateleira da sua cor. Os milímetros vêm da espessura, o último número das dimensões (<code>210x140x26</code>).</li>
+<li><b>Imprimir:</b> a lista ou só os seleccionados, com as colunas e a ordem que quiser. <b>Guardar PDF</b> faz o ficheiro sem a janela de impressão.</li></ul>
+      </div>
+      <div lang="en">
+<ul><li><b>Lists:</b> authors, types, publishers, tags… <i>Rename</i> changes every book that uses the value. Renaming to one that already exists merges the two.</li>
+<li><b>Statistics:</b> click a value to see the books.</li>
+<li><b>Storage:</b> one bar per bookcase, each shelf in its own colour. The millimetres come from the thickness, the last figure of the dimensions (<code>210x140x26</code>).</li>
+<li><b>Print:</b> the list or only the selected ones, with the columns and order you want. <b>Save PDF</b> makes the file without the print window.</li></ul>
+      </div>
+    </section>
+
+    <section id="both">
+      <h2><span lang="pt">O mesmo Gabo no Mac e no Windows</span><span lang="en">The same Gabo on Mac and Windows</span></h2>
+      <div lang="pt">
+<ol><li>Desligue o Gabo e copie a pasta inteira para um disco externo em <b>exFAT</b>, que os dois sistemas conseguem escrever. As bases de dados e os ficheiros digitais devem estar nesse disco.</li>
+<li>No Mac abra <code>start.command</code>; no Windows, <code>start.bat</code>.</li></ol>
+<p>O disco tem outro nome em cada um (<code>/Volumes/DISCO</code> e <code>E:\</code>), mas o Gabo encontra os ficheiros nos dois. Use-o num computador de cada vez, e desligue-o com ⏻ antes de tirar o disco.</p>
+<div class="note">A pasta <code>etc</code> guarda as palavras-passe dos servidores FTP. Tenha cuidado a quem empresta o disco.</div>
+      </div>
+      <div lang="en">
+<ol><li>Stop Gabo and copy the whole folder to an external disk in <b>exFAT</b>, which both systems can write. The databases and the digital files should be on that disk.</li>
+<li>On the Mac open <code>start.command</code>; on Windows, <code>start.bat</code>.</li></ol>
+<p>The disk has another name on each one (<code>/Volumes/DISK</code> and <code>E:\</code>), but Gabo finds the files on both. Use it on one computer at a time, and power it off with ⏻ before you take the disk out.</p>
+<div class="note">The <code>etc</code> folder keeps the passwords of the FTP servers. Be careful who you lend the disk to.</div>
+      </div>
+    </section>
+
+    <section id="keys">
+      <h2><span lang="pt">Teclas</span><span lang="en">Keys</span></h2>
+      <div lang="pt">
+<table><tr><th>Tecla</th><th>O que faz</th></tr>
+<tr><td><kbd>/</kbd></td><td>Pesquisar</td></tr><tr><td><kbd>Ctrl/⌘+N</kbd></td><td>Livro novo</td></tr>
+<tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>Livro anterior e seguinte (com <kbd>Alt</kbd>, também dentro de um campo)</td></tr>
+<tr><td><kbd>Alt+Home</kbd> <kbd>Alt+End</kbd></td><td>Primeiro e último</td></tr>
+<tr><td><kbd>Tab</kbd></td><td>Preenche com o valor destacado da lista e passa ao campo seguinte</td></tr>
+<tr><td><kbd>Ctrl/⌘+S</kbd></td><td>Guardar</td></tr><tr><td><kbd>Alt+Enter</kbd></td><td>Guardar e seguinte</td></tr><tr><td><kbd>Ctrl/⌘+Enter</kbd></td><td>Guardar e fechar</td></tr><tr><td><kbd>Esc</kbd></td><td>Fechar</td></tr></table>
+      </div>
+      <div lang="en">
+<table><tr><th>Key</th><th>What it does</th></tr>
+<tr><td><kbd>/</kbd></td><td>Search</td></tr><tr><td><kbd>Ctrl/⌘+N</kbd></td><td>New book</td></tr>
+<tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>Previous and next book (with <kbd>Alt</kbd>, also inside a field)</td></tr>
+<tr><td><kbd>Alt+Home</kbd> <kbd>Alt+End</kbd></td><td>First and last</td></tr>
+<tr><td><kbd>Tab</kbd></td><td>Fills in the highlighted value of the list and goes to the next field</td></tr>
+<tr><td><kbd>Ctrl/⌘+S</kbd></td><td>Save</td></tr><tr><td><kbd>Alt+Enter</kbd></td><td>Save and next</td></tr><tr><td><kbd>Ctrl/⌘+Enter</kbd></td><td>Save and close</td></tr><tr><td><kbd>Esc</kbd></td><td>Close</td></tr></table>
+      </div>
+    </section>
+
+    <section id="problems">
+      <h2><span lang="pt">Quando algo corre mal</span><span lang="en">When something goes wrong</span></h2>
+      <div lang="pt">
+<dl><dt>A versão em cima está laranja, com «reinicie o servidor»</dt><dd>Os ficheiros do Gabo são mais recentes do que o servidor que está a correr. Desligue com ⏻ e abra outra vez.</dd>
+<dt>«Já não existe» ao abrir um livro digital</dt><dd>O ficheiro mudou de sítio, ou o disco não está ligado.</dd>
+<dt>Guardar em PDF pede o WeasyPrint</dt><dd>No Terminal: <code>pip install weasyprint lxml</code>. No Mac, também <code>brew install pango</code>. Guardar em ePub funciona sem ele.</dd>
+<dt>A wook.pt não encontra o ISBN</dt><dd>Use <b>Abrir na wook.pt</b>, que também procura pelo título e autor.</dd>
+<dt>Usar a partir de outro computador da rede</dt><dd>Em <code>etc/server.ini</code> ponha <code>host = 0.0.0.0</code> e uma <code>password</code>. Sem palavra-passe, qualquer pessoa na rede pode mudar os livros.</dd>
+<dt>Actualizar o Gabo</dt><dd>Desligue-o e ponha os ficheiros novos por cima dos antigos. Mantenha <code>db</code> e, em <code>etc</code>, <code>server.ini</code>, <code>databases.json</code>, <code>state.json</code> e <code>file_selector.json</code>.</dd></dl>
+      </div>
+      <div lang="en">
+<dl><dt>The version at the top is orange, with “restart the server”</dt><dd>The files of Gabo are newer than the server that is running. Power it off with ⏻ and open it again.</dd>
+<dt>“It is not there any more” when opening a digital book</dt><dd>The file was moved, or its disk is not connected.</dd>
+<dt>Saving as PDF asks for WeasyPrint</dt><dd>In the Terminal: <code>pip install weasyprint lxml</code>. On a Mac, also <code>brew install pango</code>. Saving as ePub works without it.</dd>
+<dt>wook.pt does not find the ISBN</dt><dd>Use <b>Open on wook.pt</b>, which also searches by title and author.</dd>
+<dt>Using it from another computer on the network</dt><dd>In <code>etc/server.ini</code> set <code>host = 0.0.0.0</code> and a <code>password</code>. Without a password, anyone on the network can change the books.</dd>
+<dt>Updating Gabo</dt><dd>Stop it and put the new files over the old ones. Keep <code>db</code> and, in <code>etc</code>, <code>server.ini</code>, <code>databases.json</code>, <code>state.json</code> and <code>file_selector.json</code>.</dd></dl>
+      </div>
+    </section>
+  </div>
+</main>
+
+<div class="zoom" id="zoom"><img alt=""></div>
+
+<script>
+  // language: from the browser, or the last choice
+  const html = document.documentElement;
+  let l = null;
+  try { l = localStorage.getItem("gabo.lang"); } catch (e) { /* none */ }
+  if (!l) l = (navigator.language || "pt").toLowerCase().startsWith("pt") ? "pt" : "en";
+  const setLang = v => { html.dataset.l = v; html.lang = v; try { localStorage.setItem("gabo.lang", v); } catch (e) { /* ignore */ } };
+  setLang(l);
+  document.querySelectorAll(".lang button").forEach(b => b.addEventListener("click", () => setLang(b.dataset.set)));
+  // "Code on GitHub": the repository of this page (https://<user>.github.io/<repo>/ -> github.com/<user>/<repo>)
+  const m = location.hostname.match(/^([^.]+)\.github\.io$/);
+  if (m) {
+    const repo = location.pathname.split("/").filter(Boolean)[0];
+    document.querySelectorAll('a[href="../"]').forEach(a => { a.href = `https://github.com/${m[1]}/${repo || ""}`; });
+  }
+  // enlarge a screenshot
+  const zoom = document.getElementById("zoom");
+  document.querySelectorAll("img.shot").forEach(i => i.addEventListener("click", () => { zoom.querySelector("img").src = i.src; zoom.classList.add("on"); }));
+  zoom.addEventListener("click", () => zoom.classList.remove("on"));
+  document.addEventListener("keydown", e => { if (e.key === "Escape") zoom.classList.remove("on"); });
+</script>
+</body>
+</html>

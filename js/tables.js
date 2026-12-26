@@ -5,6 +5,8 @@
   const { $, $$, esc, norm, cmp, splitTags } = App;
   const F = window.APP_FIELDS;
   const TAGS = "tags";
+  // the lists with a second total: the books with a digital file (as the filter "Digital" of the collection)
+  const WITH_DIGITAL = ["pu_author", "pu_classification", "pu_collection", "pu_language", "pu_serie", "pu_type"];
 
   const lists = [
     ...Object.entries(F.lookups).map(([col, L]) => ({ key: col, col, ...L, label: T(L.label) })),
@@ -29,32 +31,39 @@
     let usage;
     if (L.key === TAGS) usage = tagUsage();
     else usage = new Map(Store.q(`SELECT ${L.col} AS v, count(*) AS n FROM books GROUP BY 1`).map(r => [r.v, r.n]));
+    const digital = new Map();
+    if (WITH_DIGITAL.includes(L.key) && Store.q("SELECT 1 FROM sqlite_master WHERE type='table' AND name='files'").length)
+      for (const r of Store.q(`SELECT ${L.col} AS v, count(*) AS n FROM books WHERE pu_id IN (SELECT file_book FROM files WHERE file_approved=1) GROUP BY 1`)) digital.set(r.v, r.n);
     items = Store.q(`SELECT ${L.id} AS id, ${L.name} AS v FROM ${L.table}`)
       .filter(r => r.v !== "" && r.v != null)
       .map(r => ({ ...r, n: usage.get(r.v) || 0 }));
     // values used in books but missing from the table
     const known = new Set(items.map(i => i.v));
     for (const [v, n] of usage) if (v && !known.has(v)) items.push({ id: null, v, n, missing: true });
+    for (const i of items) i.d = digital.get(i.v) || 0;
   }
 
   function render() {
     const q = norm($("#lq").value);
     const shown = items.filter(i => !q || norm(i.v).includes(q));
-    shown.sort((a, b) => (sortBy.k === "n" ? a.n - b.n || cmp(a.v, b.v) : cmp(a.v, b.v)) * sortBy.dir);
+    const two = WITH_DIGITAL.includes(cur.key), k = sortBy.k === "d" && !two ? "v" : sortBy.k;
+    shown.sort((a, b) => (k !== "v" ? a[k] - b[k] || cmp(a.v, b.v) : cmp(a.v, b.v)) * sortBy.dir);
     $("#listTitle").textContent = cur.label;
     $("#lcount").textContent = T("{n} values · {u} unused", { n: shown.length, u: items.filter(i => !i.n).length });
     $$("#ltable th[data-s]").forEach(th => {
-      th.textContent = (th.dataset.s === "v" ? T("Value") : T("Books")) + (sortBy.k === th.dataset.s ? (sortBy.dir > 0 ? " ▲" : " ▼") : "");
+      if (th.dataset.s === "d") th.hidden = !two;
+      th.textContent = { v: T("Value"), n: T("Books"), d: T("Digital") }[th.dataset.s] + (k === th.dataset.s ? (sortBy.dir > 0 ? " ▲" : " ▼") : "");
     });
     $("#ltable tbody").innerHTML = shown.map(i => `
       <tr data-v="${esc(i.v)}">
         <td>${i.n ? `<a class="val-link" href="${esc(booksLink(i.v))}" title="${T("Show the books with this value")}">${esc(i.v)}</a>` : esc(i.v)}${i.missing ? ' <span class="badge warn" title="${T("Used in books but not in the list")}">${T("not in list")}</span>' : ""}</td>
         <td class="num">${i.n ? `<a href="${esc(booksLink(i.v))}">${i.n}</a>` : '<span class="muted">0</span>'}</td>
+        ${two ? `<td class="num">${i.d ? `<a href="${esc(booksLink(i.v))}&amp;kind=digital" title="${T("Show the digital books with this value")}">${i.d}</a>` : '<span class="muted">0</span>'}</td>` : ""}
         <td class="actions">
           <button class="btn small" data-act="rename">${T("Rename")}</button>
           <button class="btn small danger" data-act="delete" ${i.n && cur.key !== TAGS ? `disabled title="${T("In use")}"` : ""}>${T("Delete")}</button>
         </td>
-      </tr>`).join("") || `<tr><td colspan="3" class="muted">${T("No values.")}</td></tr>`;
+      </tr>`).join("") || `<tr><td colspan="${two ? 4 : 3}" class="muted">${T("No values.")}</td></tr>`;
     $$("#lists a").forEach(a => a.classList.toggle("active", a.dataset.key === cur.key));
   }
 
@@ -98,11 +107,11 @@
   }
 
   async function rename(oldV) {
-    const newV = (prompt(T("New name for \"{v}\":", { v: oldV }), oldV) || "").trim();
+    const newV = await App.askText(T("New name for \"{v}\":", { v: oldV }), oldV, T("Rename"));
     if (!newV || newV === oldV) return;
     const L = cur;
     const exists = items.some(i => i.v === newV && !i.missing);
-    if (exists && !confirm(T("\"{new}\" already exists. Merge \"{old}\" into \"{new}\"?", { new: newV, old: oldV }))) return;
+    if (exists && !(await App.confirmBox(T("Merge the two?"), `<p>${esc(T("\"{new}\" already exists. Merge \"{old}\" into \"{new}\"?", { new: newV, old: oldV }))}</p>`, { ok: T("Merge") }))) return;
     let n = 0;
     try {
       Store.tx(() => {
@@ -131,7 +140,7 @@
     const msg = item.n
       ? T("Remove the tag \"{v}\" from {n} book(s) and delete it?", { v, n: item.n })
       : T("Delete \"{v}\" from {list}?", { v, list: L.label });
-    if (!confirm(msg)) return;
+    if (!(await App.confirmBox(`${T("Delete")}: ${v}`, `<p>${esc(msg)}</p>`, { ok: T("Delete"), danger: true }))) return;
     try {
       Store.tx(() => {
         if (L.key === TAGS && item.n) retagBooks(v, "");
@@ -142,7 +151,7 @@
   }
 
   async function add() {
-    const v = (prompt(T("New value in {list}:", { list: cur.label })) || "").trim();
+    const v = await App.askText(T("New value in {list}:", { list: cur.label }), "", T("Add"));
     if (!v) return;
     if (items.some(i => i.v === v)) { App.toast(T("That value already exists.")); return; }
     try { Store.run(`INSERT INTO ${cur.table} (${cur.name}) VALUES (?)`, [v]); }
@@ -153,8 +162,9 @@
   async function removeUnused() {
     const unused = items.filter(i => !i.n && !i.missing);
     if (!unused.length) { App.toast(T("There are no unused values.")); return; }
-    if (!confirm(T("Delete {n} unused value(s) from {list}?", { n: unused.length, list: cur.label }) + "\n\n" +
-      unused.slice(0, 15).map(i => "• " + i.v).join("\n") + (unused.length > 15 ? "\n…" : ""))) return;
+    if (!(await App.confirmBox(T("Delete {n} unused value(s) from {list}?", { n: unused.length, list: cur.label }),
+      `<ul class="copy-list">${unused.slice(0, 300).map(i => `<li>${esc(i.v)}</li>`).join("")}${unused.length > 300 ? `<li class="muted">… +${unused.length - 300}</li>` : ""}</ul>`,
+      { ok: T("Delete"), danger: true }))) return;
     try {
       Store.tx(() => { for (const i of unused) Store.run(`DELETE FROM ${cur.table} WHERE ${cur.id}=?`, [i.id]); });
     } catch (e) { App.toast(T("Error: {error}", { error: e.message }), "error"); return; }
@@ -173,7 +183,7 @@
     $("#ltable thead").addEventListener("click", e => {
       const th = e.target.closest("th[data-s]");
       if (!th) return;
-      sortBy = sortBy.k === th.dataset.s ? { k: sortBy.k, dir: -sortBy.dir } : { k: th.dataset.s, dir: th.dataset.s === "n" ? -1 : 1 };
+      sortBy = sortBy.k === th.dataset.s ? { k: sortBy.k, dir: -sortBy.dir } : { k: th.dataset.s, dir: th.dataset.s === "v" ? 1 : -1 };
       render();
     });
     $("#ltable tbody").addEventListener("click", e => {

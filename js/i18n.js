@@ -72,7 +72,7 @@
   document.addEventListener("DOMContentLoaded", () => {
     // "Library · Collection": the first part is the name of the application (etc/config.js appName)
     const app = (window.APP_CONFIG && window.APP_CONFIG.appName) || "";
-    document.title = document.title.split(" · ").map((p, i) => i === 0 && app ? T(app) : T(p)).join(" · ");
+    document.title = document.title.split(" · ").map((p, i) => i === 0 && app ? T(app) : T(p)).join(" · ") + (window.GABO_VERSION ? ` · v${window.GABO_VERSION}` : "");
     translate(document.body);
   });
 })();
