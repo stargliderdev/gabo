@@ -38,7 +38,7 @@ jobs:
           $out = "Gabo"
           New-Item -ItemType Directory -Force $out, "$out/etc", "$out/db" | Out-Null
           Copy-Item dist/Gabo.exe $out/
-          Copy-Item *.html, server.py, start.bat, README.md $out/
+          Copy-Item *.html, *.py, start.bat, README.md $out/
           Copy-Item -Recurse css, js, img $out/
           Copy-Item etc/config.js, etc/fields.js, etc/schema.sql, etc/server.default.ini $out/etc/
           if (Test-Path etc/lang) { Copy-Item -Recurse etc/lang $out/etc/ }
